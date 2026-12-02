@@ -164,6 +164,12 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
     return
   }
 
+  if (registry.tools.length === 0) {
+    log(YELLOW, 'No tools tracked yet — nothing to check.')
+    console.log('  Add one with `radar.js add <type> <source> --category <category>`.')
+    return
+  }
+
   console.log('')
   log(BLUE, 'Checking for updates...')
   console.log('')
@@ -580,7 +586,7 @@ async function cmdInit(args: string[]): Promise<void> {
     writeFileSync(CONFIG_PATH, JSON.stringify({}, null, 2) + '\n')
 
     log(GREEN, `Initialized ${RADAR_DIR}`)
-    console.log('  registry.json  — tracked tools (seeded, edit freely)')
+    console.log('  registry.json  — tracked tools (starts empty — your agent proposes, you approve)')
     console.log('  versions.json  — check state')
     console.log('  config.json    — where findings get filed (your agent asks, then records it)')
     console.log('')

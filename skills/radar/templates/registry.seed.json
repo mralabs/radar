@@ -19,19 +19,5 @@
       "description": "Not direct competitors, but sources of ideas"
     }
   },
-  "tools": [
-    {
-      "id": "claude-code",
-      "name": "Claude Code",
-      "category": "official",
-      "type": "github",
-      "source": "anthropics/claude-code",
-      "url": "https://github.com/anthropics/claude-code",
-      "description": "Official Claude Code CLI — changelog is the primary signal.",
-      "stars": null,
-      "status": "active",
-      "features": [],
-      "tags": ["cli", "official"]
-    }
-  ]
+  "tools": []
 }

@@ -20,7 +20,8 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
 
 ## First use in a repo: `/radar init`
 
-1. Run `radar.js init`.
+1. Run `radar.js init`. The registry it creates is empty: every tool it
+   will track comes from the proposal below, once the user approves it.
 2. Read the project's context (README, CLAUDE.md/AGENTS.md, package
    manifest, roadmap docs) and **propose seed entries** per category:
    - `official` — tools the project builds on (for an agent-adjacent
