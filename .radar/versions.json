@@ -1,8 +1,8 @@
 {
-  "lastChecked": "2026-11-30T19:54:18.004Z",
+  "lastChecked": "2026-12-02T09:49:03.445Z",
   "tools": {
     "dependabot-dependabot-core": {
-      "lastChecked": "2026-11-30T19:54:17.417Z",
+      "lastChecked": "2026-12-02T09:48:53.864Z",
       "currentVersion": "0.407.0",
       "latestReleaseDate": "2026-11-30T16:07:00Z",
       "history": [
@@ -109,13 +109,20 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "0.387.0"
+      "lastAnalyzedVersion": "0.407.0",
+      "lastAnalyzedDate": "2026-12-02T09:49:03.174Z"
     },
     "renovatebot-renovate": {
-      "lastChecked": "2026-11-30T19:54:17.417Z",
-      "currentVersion": "45.6.3",
-      "latestReleaseDate": "2026-11-30T17:18:53Z",
+      "lastChecked": "2026-12-02T09:48:53.806Z",
+      "currentVersion": "45.11.2",
+      "latestReleaseDate": "2026-12-01T23:50:00Z",
       "history": [
+        {
+          "version": "45.11.2",
+          "date": "2026-12-01T23:50:00Z",
+          "type": "minor",
+          "breaking": false
+        },
         {
           "version": "45.6.3",
           "date": "2026-11-30T17:18:53Z",
@@ -243,13 +250,20 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "43.270.0"
+      "lastAnalyzedVersion": "45.11.2",
+      "lastAnalyzedDate": "2026-12-02T09:49:03.082Z"
     },
     "claude-code": {
-      "lastChecked": "2026-11-30T19:54:17.213Z",
-      "currentVersion": "2.1.332",
-      "latestReleaseDate": "2026-11-25T01:32:14Z",
+      "lastChecked": "2026-12-02T09:48:53.896Z",
+      "currentVersion": "2.1.334",
+      "latestReleaseDate": "2026-12-01T22:12:28Z",
       "history": [
+        {
+          "version": "2.1.334",
+          "date": "2026-12-01T22:12:28Z",
+          "type": "patch",
+          "breaking": false
+        },
         {
           "version": "2.1.332",
           "date": "2026-11-25T01:32:14Z",
@@ -371,10 +385,11 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "2.1.214"
+      "lastAnalyzedVersion": "2.1.334",
+      "lastAnalyzedDate": "2026-12-02T09:49:02.773Z"
     },
     "microsoft-typescript": {
-      "lastChecked": "2026-11-30T19:54:17.418Z",
+      "lastChecked": "2026-12-02T09:48:53.839Z",
       "currentVersion": "7.0.2",
       "latestReleaseDate": "2026-08-20T18:09:49Z",
       "history": [
@@ -391,10 +406,11 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "6.0.3"
+      "lastAnalyzedVersion": "7.0.2",
+      "lastAnalyzedDate": "2026-12-02T09:49:03.267Z"
     },
     "oven-sh-bun": {
-      "lastChecked": "2026-11-30T19:54:17.419Z",
+      "lastChecked": "2026-12-02T09:48:53.812Z",
       "currentVersion": "bun-v1.4.5",
       "latestReleaseDate": "2026-11-19T08:47:28Z",
       "history": [
@@ -435,10 +451,11 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "bun-v1.3.14"
+      "lastAnalyzedVersion": "bun-v1.4.5",
+      "lastAnalyzedDate": "2026-12-02T09:49:02.979Z"
     },
     "github-cli": {
-      "lastChecked": "2026-11-30T19:54:17.418Z",
+      "lastChecked": "2026-12-02T09:48:53.783Z",
       "currentVersion": "2.106.0",
       "latestReleaseDate": "2026-11-25T22:48:46Z",
       "history": [
@@ -509,10 +526,11 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "2.96.0"
+      "lastAnalyzedVersion": "2.106.0",
+      "lastAnalyzedDate": "2026-12-02T09:49:02.865Z"
     },
     "lilydjwg-nvchecker": {
-      "lastChecked": "2026-11-30T19:54:17.423Z",
+      "lastChecked": "2026-12-02T09:48:54.243Z",
       "currentVersion": "2.22",
       "latestReleaseDate": null,
       "history": [
@@ -529,11 +547,11 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "2.21",
-      "lastError": "fetch failed"
+      "lastAnalyzedVersion": "2.22",
+      "lastAnalyzedDate": "2026-12-02T09:49:03.445Z"
     },
     "agentskills-agentskills": {
-      "lastChecked": "2026-11-30T19:54:18.004Z",
+      "lastChecked": "2026-12-02T09:48:54.713Z",
       "currentVersion": "commit-83021e2",
       "latestReleaseDate": "2026-11-04T19:47:24Z",
       "history": [
@@ -556,7 +574,8 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "commit-38a2ff8"
+      "lastAnalyzedVersion": "commit-83021e2",
+      "lastAnalyzedDate": "2026-12-02T09:49:03.357Z"
     }
   }
 }
