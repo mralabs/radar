@@ -238,6 +238,18 @@ describe('update-digest-issue.sh', () => {
       assert.strictEqual(read(1, 'title'), 'Dependency watch')
     })
 
+    it('keeps a renamed pre-0.8 digest, by its fingerprint marker', () => {
+      seed(1, { title: 'Dependency watch', body: PRE_08_BODY })
+      assert.deepStrictEqual(run(payload([TS])).calls, ['comment', 'edit'])
+      assert.strictEqual(issueCount(), 1)
+    })
+
+    it('keeps a digest whose marker is followed by CRLF and trailing whitespace', () => {
+      seed(1, { title: 'Dependency watch', body: 'Edited on the web\r\n\r\n<!-- radar-alerts: major:ts@7 -->\r\n  \r\n' })
+      assert.deepStrictEqual(run(payload([TS])).calls, ['edit'])
+      assert.strictEqual(issueCount(), 1)
+    })
+
     it('keeps a digest whose marker was lost, by its exact title', () => {
       seed(1, { title: DIGEST, body: 'Body rewritten by hand.' })
       assert.deepStrictEqual(run(payload([TS])).calls, ['comment', 'edit'])
