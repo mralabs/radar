@@ -47,7 +47,7 @@ release or when SKILL.md changes.
 
 ```bash
 # from the repo root, so the plugin auto-detects and the ablation arm resolves
-CLAUDE_CODE_WALNUT_SPIRE=1 claude plugin eval . \
+claude plugin eval . \
   --scaffold --allow-tools Bash Write Edit WebFetch WebSearch
 ```
 
