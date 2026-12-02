@@ -1,10 +1,13 @@
 name: radar check
 description: >
   Weekly ecosystem check for repos tracked with radar: fetches latest
-  versions of tracked tools, writes a run summary, commits .radar/
-  state, and maintains a rolling "Radar digest" issue. Consumers pin
-  this action to a commit SHA (radar init --workflow does that for you),
-  so no floating code ever runs in their CI.
+  versions of tracked tools, writes a run summary, and keeps a rolling
+  "Radar digest" issue whose body is the current state. It comments only
+  when a threshold is newly crossed (a major version, a failing check, a
+  tool missing from the committed state). It never commits: `.radar/` is
+  committed by the user after a local /radar run. Consumers pin this
+  action to a commit SHA (radar init --workflow does that for you), so
+  no floating code ever runs in their CI.
 
 runs:
   using: composite
@@ -29,85 +32,63 @@ runs:
         {
           echo "## 📡 Radar weekly check"
           echo ""
-          if [ "$(jq '.updates | length' /tmp/radar.json)" != "0" ]; then
-            echo "### Updates"
-            jq -r '.updates[] | "- **\(.tool.name)**: \(.lastVersion) → \(.currentVersion)"' /tmp/radar.json
-            echo ""
-          fi
-          if [ "$(jq '.baselined | length' /tmp/radar.json)" != "0" ]; then
-            echo "### Newly tracked"
-            jq -r '.baselined[] | "- \(.tool.name): tracking from \(.version)"' /tmp/radar.json
-            echo ""
-          fi
-          if [ "$(jq '.errors | length' /tmp/radar.json)" != "0" ]; then
-            echo "### ⚠ Check errors"
-            jq -r '.errors[] | "- **\(.tool.name)**: \(.error)"' /tmp/radar.json
-            echo ""
-          fi
+          jq -r '.digest.body' /tmp/radar.json
+          echo ""
           echo "Up to date: $(jq '.upToDate | length' /tmp/radar.json) · Errors: $(jq '.errors | length' /tmp/radar.json)"
         } >> "$GITHUB_STEP_SUMMARY"
 
-    # Only new versions and new baselines are worth a commit. `lastChecked`
-    # moves on every run, so committing unconditionally means a bot commit
-    # in the consumer's repo every single week, saying nothing.
-    - name: Commit updated state
-      if: steps.check.outputs.updates != '0' || steps.check.outputs.baselined != '0'
-      shell: bash
-      run: |
-        git config user.name "radar-bot"
-        git config user.email "radar-bot@users.noreply.github.com"
-        git add .radar/versions.json
-        git commit -m "chore(radar): weekly check"
-        git push
-
-    # Persistent fetch errors (renamed repo, deleted package) must surface
-    # here too — a tool that errors every week is silently untracked, and
-    # the Actions summary alone notifies nobody.
+    # No commit step, on purpose: a bot commit every week left local
+    # checkouts behind and made the next local mark-analyzed conflict.
+    # State moves only when the user commits .radar/ after a local /radar.
+    #
+    # Body = current state (edits notify nobody); comment = an alert key not
+    # reported before (comments notify). The reported keys live in a hidden
+    # marker in the body, rewritten every run with the ACTIVE keys: an alert
+    # that stays active never comments twice, one that clears and comes
+    # back comments again.
     - name: Update digest issue
-      if: steps.check.outputs.updates != '0' || steps.check.outputs.errors != '0'
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
+        REPORT: ${{ steps.check.outputs.updates != '0' || steps.check.outputs.errors != '0' || steps.check.outputs.baselined != '0' }}
       run: |
-        # Stable fingerprint of the update+error set — independent of output format
-        FP=$(jq -r '(.updates[] | "\(.tool.id)@\(.currentVersion)"), (.errors[] | "err \(.tool.id) \(.error)")' /tmp/radar.json | sort | shasum -a 256 | cut -c1-12)
-        UPDATE_LINES=$(jq -r '.updates[] | "- **\(.tool.name)**: \(.lastVersion) → \(.currentVersion)"' /tmp/radar.json)
-        ERROR_LINES=$(jq -r '.errors[] | "- **\(.tool.name)**: \(.error)"' /tmp/radar.json)
-
-        SECTIONS=""
-        if [ -n "$UPDATE_LINES" ]; then
-          SECTIONS=$(printf '### Updates\n%s' "$UPDATE_LINES")
-        fi
-        if [ -n "$ERROR_LINES" ]; then
-          SECTIONS=$(printf '%s\n\n### ⚠ Check errors — these tools are not being tracked\n%s' "$SECTIONS" "$ERROR_LINES")
+        # Nothing to report and no open issue: leave the repo alone.
+        # An open issue is still refreshed, down to "Nothing pending".
+        NUM=$(gh issue list --label radar --state open --limit 1 --json number --jq '.[0].number // empty')
+        if [ -z "$NUM" ] && [ "$REPORT" != "true" ]; then
+          echo "Nothing to report and no open digest issue."
+          exit 0
         fi
 
-        BODY=$(printf 'Pending as of %s:\n\n%s\n\nRun `/radar` locally for analysis and recommendations.\n\n<!-- radar-fingerprint: %s -->' "$(date -u +%F)" "$SECTIONS" "$FP")
+        KEYS=$(jq -r '[.digest.alerts[].key] | join(" ")' /tmp/radar.json)
+        BODY=$(printf '%s\n\n<!-- radar-alerts: %s -->' "$(jq -r '.digest.body' /tmp/radar.json)" "$KEYS")
 
         gh label create radar --color 1D76DB --description "radar ecosystem updates" --force
 
-        # One rolling digest issue: reuse the open one, reopen a closed
-        # one, create only if none exists
-        NUM=$(gh issue list --label radar --state open --limit 1 --json number --jq '.[0].number // empty')
+        # One rolling digest issue: reuse the open one, reopen a closed one
+        # (only when there is something to report — checked above), create
+        # only if none exists
         if [ -z "$NUM" ]; then
           NUM=$(gh issue list --label radar --state closed --limit 1 --json number --jq '.[0].number // empty')
           if [ -n "$NUM" ]; then gh issue reopen "$NUM"; fi
         fi
-        # Fresh issue: creating it already notifies, and "everything pending"
-        # IS "everything new" — the body says it all, a comment would echo it.
+        # Fresh issue: creating it already notifies, and the body lists
+        # every alert — a comment would echo it.
         if [ -z "$NUM" ]; then
           gh issue create --title "📡 Radar digest" --label radar --body "$BODY"
           exit 0
         fi
 
-        # Same update set already reported? (fingerprint lives in comments)
-        if gh issue view "$NUM" --json body,comments \
-            --jq '[.body, .comments[].body] | join("\n")' | grep -q "radar-fingerprint: $FP"; then
-          echo "Fingerprint $FP already reported on #$NUM — skipping."
-          exit 0
-        fi
+        REPORTED=$(gh issue view "$NUM" --json body --jq '.body' \
+          | sed -n 's/.*<!-- radar-alerts: \(.*\) -->.*/\1/p' | head -n 1)
+        NEW_LINES=$(jq -r --arg reported "$REPORTED" '
+          ($reported | split(" ")) as $seen
+          | .digest.alerts[] | select(.key as $k | $seen | index($k) | not) | "- \(.text)"
+        ' /tmp/radar.json)
 
-        # Body = current state (edits don't notify); comment = what's new
-        # (comments DO notify subscribers)
         gh issue edit "$NUM" --body "$BODY"
-        gh issue comment "$NUM" --body "$(printf 'New since last digest (%s):\n\n%s\n\n<!-- radar-fingerprint: %s -->' "$(date -u +%F)" "$SECTIONS" "$FP")"
+        if [ -n "$NEW_LINES" ]; then
+          gh issue comment "$NUM" --body "$(printf 'New since last digest (%s):\n\n%s' "$(date -u +%F)" "$NEW_LINES")"
+        else
+          echo "No new alerts on #$NUM — body refreshed, no comment."
+        fi

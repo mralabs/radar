@@ -31,9 +31,12 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
 
    In the same turn, offer the weekly automatic check — say what they'd
    get, not the flag: a GitHub Actions workflow that runs the check every
-   week, keeps a rolling "Radar digest" issue up to date, and comments on
-   it when new updates land. The user won't know this exists unless you
-   offer it.
+   week and keeps a rolling "Radar digest" issue showing what is pending
+   and for how long. It comments (the part that notifies) only when
+   something needs attention: a major version, a tool failing to check, or
+   a tool missing from the committed `.radar/`. It never commits —
+   `.radar/` is committed by the user after a local `/radar` run. The user
+   won't know this exists unless you offer it.
 
    Also ask where findings should land later. 🔥/💡 is
    shorthand for you, not vocabulary for the user — they have not seen it
@@ -139,7 +142,7 @@ No boilerplate — a tool with nothing relevant gets one ✅ line.
 
 | Ask | Do |
 |-----|----|
-| `/radar help` | Explain how radar works in your own words: the init → check (NEW baseline) → changelog → analyze → mark-analyzed cycle, the optional weekly CI issue flow, and what `.radar/` holds. Use examples from THIS repo's registry. `radar.js help` prints the CLI reference |
+| `/radar help` | Explain how radar works in your own words: the init → check (NEW baseline) → changelog → analyze → mark-analyzed cycle, the optional weekly CI issue flow (CI never commits; the issue body is the current state, a comment only for a new major, a failing check or a tool missing from the committed `.radar/`; the user commits `.radar/` after a local run), and what `.radar/` holds. Use examples from THIS repo's registry. `radar.js help` prints the CLI reference |
 | `/radar add <url or name>` | Infer type/source, `radar.js add`, then fetch the README and fill `features`/`notes` in the registry. No repo and no package — a product site — is the `web` type: find its changelog/release notes page (not the marketing page) and add that URL |
 | `/radar discover` | Web-search for new tools in the registry's categories; propose candidates with stars + one-liner; add only what the user approves. `discover` scans a category broadly; `deep` drills into one named tool |
 | `/radar deep <id or name/url>` | Read the tool's README, docs, recent releases, and its most-reacted open issues (top pain points and requested features — not the full list); report how it compares to this project. **Tracked** (id matches the registry): also update its `features`/`notes` and refresh `stars` (they're recorded at add time and go stale otherwise). **Untracked** (a name or URL): the research is identical — it runs off the web, not the registry — so do it anyway, then close with a reasoned add/skip recommendation and a category. Add only via `radar.js add`, only if the user says yes |

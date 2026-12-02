@@ -6,9 +6,15 @@ name: radar-weekly
 # the SHA (Dependabot's `github-actions` ecosystem will PR bumps), or
 # delete this file and re-run `radar init --workflow`.
 #
-# Notification model: one rolling "Radar digest" issue. New update sets
-# refresh its body and land as a comment (comments notify, body edits
-# don't). The run summary always shows in the Actions tab.
+# Notification model: one rolling "Radar digest" issue. Its body is the
+# current state — what is pending, how big each change is, for how long —
+# and is refreshed every run (body edits notify nobody). A comment, the
+# only thing that notifies, is posted once per newly crossed threshold: a
+# major version, a tool failing to check, a tool missing from the
+# committed .radar/ state. The run summary always shows in the Actions tab.
+#
+# This workflow never commits: contents stays read-only. .radar/ changes
+# when you commit it after a local /radar run.
 
 on:
   schedule:
@@ -16,7 +22,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
-  contents: write
+  contents: read
   issues: write
 
 jobs:

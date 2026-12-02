@@ -70,12 +70,27 @@ from GitHub releases, falling back to the repo's `CHANGELOG.md`, then to
 commits — always flagging when a range may be incomplete.
 
 Optional weekly check via GitHub Actions: `/radar init --workflow` — keeps
-a rolling "Radar digest" issue and comments when new updates (or check
-errors — a silently failing source is a finding too) land. GitHub
-notifications = your alerting, no infra; run summary in the Actions tab.
-The installed workflow is two `uses:` lines running the radar composite
-action pinned to a commit SHA — nothing floating executes in your CI, and
-Dependabot's `github-actions` ecosystem will PR pin updates if enabled.
+a rolling "Radar digest" issue. Its body is the current state: how many
+tools are pending and for how long ("8 tools pending, oldest for 14
+weeks"), each change's size (major / minor / patch / prerelease /
+unknown), and any check errors; body edits notify nobody. A comment — the
+only thing that notifies — is posted once per newly crossed threshold: a
+pending major version, a tool failing to check (a silently failing source
+is a finding too), or a tool missing from the committed `.radar/` state.
+GitHub notifications = your alerting, no infra; run summary in the Actions
+tab. CalVer tools (`2025.x` → `2026.x`) count as major once a year.
+
+CI never commits. `.radar/` changes only when you commit it after a local
+`/radar` run, so the weekly check cannot conflict with your checkout; the
+workflow asks for `contents: read`. Version history is recorded by local
+checks only, so a tool you rarely check locally shows its pending age as a
+lower bound (`≥`). The installed workflow is two `uses:` lines running the
+radar composite action pinned to a commit SHA — nothing floating executes
+in your CI, and Dependabot's `github-actions` ecosystem will PR pin
+updates if enabled. Upgrading from a 0.7.x pin: the old action keeps
+committing until you re-pin (`init --workflow --force`, which also drops
+`contents: write`); the first run of the new action comments every active
+alert once, then only new ones.
 
 Want the analysis automated too? The installed `.github/workflows/radar.yml`
 ends with a commented-out job step running
