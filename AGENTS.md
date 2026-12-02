@@ -48,9 +48,17 @@ release or when SKILL.md changes.
 
 ```bash
 # from the repo root, so the plugin auto-detects and the ablation arm resolves
-claude plugin eval . \
+TMPDIR="$HOME/evaltmp" claude plugin eval . \
   --scaffold --allow-tools Bash Write Edit WebFetch WebSearch
 ```
+
+`TMPDIR` outside `/tmp` is a workaround for a Linux bug in the eval sandbox
+(anthropics/claude-code#104631, claude ≥ 2.1.304): the run is rooted under
+`/tmp`, which the generated sandbox policy denies writes to, so Bash cannot
+write to the case's cwd and every file-based grader fails. The symptom is a
+red score with `Read-only file system` or `ENOENT … mkdir` in the judge's
+evidence, not an error. Create the directory first (`mkdir -p ~/evaltmp`);
+drop the prefix once the issue is closed.
 
 `--scaffold` runs each case's `scaffold.sh` as you (we authored them; it only
 writes a fake repo into the sandbox cwd). `--threshold 0.8` gates on score.
