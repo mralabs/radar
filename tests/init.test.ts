@@ -36,6 +36,8 @@ describe('init on a fresh repo', () => {
     const res = radar('check')
     assert.equal(res.status, 0, res.stderr)
     assert.match(res.stdout, /No tools tracked yet/)
+    // the hint names the runtime and entry actually used, as the usage lines do
+    assert.match(res.stdout, /`node radar\.js add <type>/)
     assert.doesNotMatch(res.stdout, /Up to date/)
   })
 

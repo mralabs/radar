@@ -166,7 +166,9 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
 
   if (registry.tools.length === 0) {
     log(YELLOW, 'No tools tracked yet — nothing to check.')
-    console.log('  Add one with `radar.js add <type> <source> --category <category>`.')
+    console.log(`  Add one with \`${RUNTIME} ${ENTRY} add <type> <source> --category <category>\`.`)
+    console.log('')
+    await printSelfPinNotice()
     return
   }
 
