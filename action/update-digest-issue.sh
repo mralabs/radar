@@ -16,9 +16,29 @@ JSON=$1
 
 REPORT=$(jq '(.updates | length) + (.errors | length) + (.baselined | length) > 0' "$JSON")
 
+# The digest is the newest issue radar itself created, never merely one
+# carrying the `radar` label: users label their own issues too, and this
+# script rewrites the body every week. Radar's issue is recognised by what
+# only radar writes — a body whose last line is its marker (radar-alerts
+# since 0.8, radar-fingerprint before, so an upgrade keeps its issue) or the
+# exact title it creates the issue with (a renamed one keeps its marker).
+# The LAST line, because radar always ends the body with the marker while a
+# marker quoted higher up is someone's own text. Any other labelled issue is
+# never edited, commented on or reopened. Newest first, as gh lists them; the
+# high limit keeps a pile of labelled user issues from hiding the digest.
+TITLE="📡 Radar digest"
+find_digest() {
+  gh issue list --label radar --state "$1" --limit 1000 --json number,title,body --jq '
+    [ .[] | select(
+        .title == "'"$TITLE"'"
+        or ((.body // "" | split("\n") | map(select(test("\\S"))) | last // "")
+            | test("^<!-- radar-(alerts|fingerprint): .*-->\\s*$"))
+      ) ][0].number // empty'
+}
+
 # Nothing to report and no open issue: leave the repo alone.
 # An open issue is still refreshed, down to "Nothing pending".
-NUM=$(gh issue list --label radar --state open --limit 1 --json number --jq '.[0].number // empty')
+NUM=$(find_digest open)
 if [ -z "$NUM" ] && [ "$REPORT" != "true" ]; then
   echo "Nothing to report and no open digest issue."
   exit 0
@@ -33,13 +53,13 @@ gh label create radar --color 1D76DB --description "radar ecosystem updates" --f
 # when there is something to report — checked above), create only if none
 # exists
 if [ -z "$NUM" ]; then
-  NUM=$(gh issue list --label radar --state closed --limit 1 --json number --jq '.[0].number // empty')
+  NUM=$(find_digest closed)
   if [ -n "$NUM" ]; then gh issue reopen "$NUM"; fi
 fi
 # Fresh issue: creating it already notifies, and the body lists every
 # alert — a comment would echo it.
 if [ -z "$NUM" ]; then
-  gh issue create --title "📡 Radar digest" --label radar --body "$BODY"
+  gh issue create --title "$TITLE" --label radar --body "$BODY"
   exit 0
 fi
 
