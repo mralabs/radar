@@ -60,8 +60,15 @@ describe('classifyChange', () => {
     assert.strictEqual(classifyChange('2026.1.0', '2026.2.0'), 'minor')
   })
 
-  it('is unknown for a downgrade', () => {
+  it('is unknown for a downgrade, onto a prerelease too', () => {
     assert.strictEqual(classifyChange('2.0.0', '1.9.0'), 'unknown')
+    assert.strictEqual(classifyChange('1.5.0', '1.4.0-beta'), 'unknown')
+    assert.strictEqual(classifyChange('1.4.0', '1.4.0-beta'), 'unknown')
+  })
+
+  it('sizes the final release after its prerelease as patch', () => {
+    assert.strictEqual(classifyChange('2.0.0-rc.1', '2.0.0'), 'patch')
+    assert.strictEqual(classifyChange('2.0.0-rc.1', '2.0.0-rc.2'), 'prerelease')
   })
 })
 

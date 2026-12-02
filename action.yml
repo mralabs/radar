@@ -41,54 +41,10 @@ runs:
     # checkouts behind and made the next local mark-analyzed conflict.
     # State moves only when the user commits .radar/ after a local /radar.
     #
-    # Body = current state (edits notify nobody); comment = an alert key not
-    # reported before (comments notify). The reported keys live in a hidden
-    # marker in the body, rewritten every run with the ACTIVE keys: an alert
-    # that stays active never comments twice, one that clears and comes
-    # back comments again.
+    # Body = current state, comment = a newly crossed threshold; the
+    # dedup lifecycle is in the script (tested by tests/digest-issue.test.ts).
     - name: Update digest issue
       shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        REPORT: ${{ steps.check.outputs.updates != '0' || steps.check.outputs.errors != '0' || steps.check.outputs.baselined != '0' }}
-      run: |
-        # Nothing to report and no open issue: leave the repo alone.
-        # An open issue is still refreshed, down to "Nothing pending".
-        NUM=$(gh issue list --label radar --state open --limit 1 --json number --jq '.[0].number // empty')
-        if [ -z "$NUM" ] && [ "$REPORT" != "true" ]; then
-          echo "Nothing to report and no open digest issue."
-          exit 0
-        fi
-
-        KEYS=$(jq -r '[.digest.alerts[].key] | join(" ")' /tmp/radar.json)
-        BODY=$(printf '%s\n\n<!-- radar-alerts: %s -->' "$(jq -r '.digest.body' /tmp/radar.json)" "$KEYS")
-
-        gh label create radar --color 1D76DB --description "radar ecosystem updates" --force
-
-        # One rolling digest issue: reuse the open one, reopen a closed one
-        # (only when there is something to report — checked above), create
-        # only if none exists
-        if [ -z "$NUM" ]; then
-          NUM=$(gh issue list --label radar --state closed --limit 1 --json number --jq '.[0].number // empty')
-          if [ -n "$NUM" ]; then gh issue reopen "$NUM"; fi
-        fi
-        # Fresh issue: creating it already notifies, and the body lists
-        # every alert — a comment would echo it.
-        if [ -z "$NUM" ]; then
-          gh issue create --title "📡 Radar digest" --label radar --body "$BODY"
-          exit 0
-        fi
-
-        REPORTED=$(gh issue view "$NUM" --json body --jq '.body' \
-          | sed -n 's/.*<!-- radar-alerts: \(.*\) -->.*/\1/p' | head -n 1)
-        NEW_LINES=$(jq -r --arg reported "$REPORTED" '
-          ($reported | split(" ")) as $seen
-          | .digest.alerts[] | select(.key as $k | $seen | index($k) | not) | "- \(.text)"
-        ' /tmp/radar.json)
-
-        gh issue edit "$NUM" --body "$BODY"
-        if [ -n "$NEW_LINES" ]; then
-          gh issue comment "$NUM" --body "$(printf 'New since last digest (%s):\n\n%s' "$(date -u +%F)" "$NEW_LINES")"
-        else
-          echo "No new alerts on #$NUM — body refreshed, no comment."
-        fi
+      run: bash "$GITHUB_ACTION_PATH/action/update-digest-issue.sh" /tmp/radar.json

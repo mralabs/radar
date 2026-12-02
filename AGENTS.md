@@ -9,6 +9,7 @@ Published via the [Agent Skills spec](https://agentskills.io); installed with
 
 ```
 action.yml             composite action consumers run SHA-pinned in weekly CI
+action/                scripts action.yml runs (digest issue upkeep), pinned with it
 skills/radar/          the installable skill (the only dir a skill install ships)
 ├── SKILL.md           agent behavior: init/check/analyze/mark-analyzed cycle
 ├── scripts/

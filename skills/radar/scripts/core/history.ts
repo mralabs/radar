@@ -223,9 +223,19 @@ export function classifyChange(anchor: string, current: string): VersionChangeTy
 
   if (to.major > from.major) return 'major'
   if (to.major < from.major) return 'unknown'
-  if (to.prerelease && !from.prerelease) return 'prerelease'
-  if (to.minor > from.minor) return 'minor'
-  if (to.minor === from.minor && to.patch > from.patch) return 'patch'
+
+  const core = to.minor !== from.minor ? to.minor - from.minor : to.patch - from.patch
+  // Ordering first: a move back is a downgrade even onto a prerelease
+  if (core < 0) return 'unknown'
+  if (core > 0) {
+    if (to.prerelease) return 'prerelease'
+    return to.minor > from.minor ? 'minor' : 'patch'
+  }
+  // Same core: the final release after its prerelease is the smallest real
+  // step; another prerelease of it stays prerelease. A release followed by
+  // a prerelease of itself, or the same version, is no step forward.
+  if (from.prerelease && !to.prerelease) return 'patch'
+  if (from.prerelease && to.prerelease && from.prerelease !== to.prerelease) return 'prerelease'
   return 'unknown'
 }
 
