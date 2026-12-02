@@ -1,0 +1,66 @@
+# Decisions
+
+Why some rules in `AGENTS.md` are what they are. `AGENTS.md` states the rule;
+this file keeps the reasoning and the history, so agents do not load it on
+every session. The text below is moved verbatim from `AGENTS.md`.
+
+## Exit codes
+
+- **A failed command exits non-zero.** Anything that could not do what was
+  asked — missing argument, unknown tool id, a failed operation — goes through
+  `fail()`, which sets `process.exitCode` (never `process.exit`, which can
+  truncate the very message being printed). Two deliberate exceptions: partial
+  fetch errors during `check`, because one 404 must not break the weekly
+  action, and `--json`, because a valid payload describing the problem IS the
+  requested output — `action.yml` reads `.errors` out of exactly such a
+  payload. This is worth stating because the bug class is invisible to a human:
+  the error prints either way, and only a caller reading `$?` can tell. Thirteen
+  paths shipped wrong for a long time before the CI step in `check` caught it.
+
+## Node toolchain and shipping unbuilt `.ts`
+
+- **The toolchain is node, nothing else.** Tests are `node:test` +
+  `node:assert/strict`, npm is the package manager, and there is no test
+  framework to install. Do not add an assertion library or reintroduce a
+  hand-rolled `expect` helper — a homemade assertion layer is the one piece
+  of test infrastructure whose bugs turn into false passes. CI runs the suite
+  on three arms — the 22.18.0 floor, Active LTS, and Current — so the floor is
+  tested rather than written down, and the Current arm warns early about type
+  stripping, the mechanism the floor exists for. The floor is the oldest node
+  that CAN run the sources, not the newest that is fashionable: don't raise it
+  without a feature that actually requires it. A separate job smoke-runs the
+  CLI under bun, because SKILL.md still offers bun as a runtime and that claim
+  should be verified rather than assumed.
+- **Shipping `.ts` and running it unbuilt is a priced decision, not a default.**
+  It is why the node floor exists at all, and it is unusual: across the
+  highest-star skill repos (superpowers, anthropics/skills, addyosmani,
+  trailofbits, claude-plugins-official) the scripts agents invoke are Python or
+  plain `.js`, and every `.ts` found in them turned out to be an example, a test
+  sample, or a separately-run MCP server — none is executed as a skill script.
+  The two TypeScript ones compile: dev-browser ships `bin/*.js` via npm, and
+  claude-hud — same git-clone distribution as radar, so no install step runs —
+  **commits `dist/`** and drops its floor to node >= 18. That is the alternative
+  on offer, and its price is a build artifact that can silently go stale, which
+  is the one thing "never silently incomplete" exists to prevent. radar pays a
+  runtime floor instead. Don't re-open this without a new reason; both prices
+  were compared on 2026-08-18.
+  Nor is bun the escape from it: measured the same day, bun starts the CLI in
+  52ms against node's 97ms, but radar's work is network-bound, so a real
+  `check` came out 2% apart (1592ms vs 1623ms). bun is supported because it
+  rescues an old-node machine, not because it is faster here.
+
+## `web` source: pattern matching order
+
+  A custom `pattern` is matched against the stripped text first and the raw
+  page only if that finds nothing — the order is the whole design. Raw-only
+  looked right (the pattern says where the version is) but regresses
+  silently: `<meta content="Conductor 1.4.0">` outranks the body's 1.4.7,
+  so the weekly check reports a version older than the page shows. Stripped
+  first can only return what it always returned; the fallback exists for
+  pages that keep the version nowhere else, like Mintlify's `<Update
+  label="v0.22.0">`. The default heuristic never falls back — the strip is
+  the only thing keeping "first version-shaped string" off asset URLs.
+  A `pattern` written as a sibling of `source` is refused rather than
+  dropped, but only when it is actually the one being dropped: beside a
+  `source.pattern` that IS in effect it changes nothing, and failing there
+  would break a working entry every week.
