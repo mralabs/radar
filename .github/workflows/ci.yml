@@ -58,6 +58,10 @@ jobs:
           # the weekly action parses this payload with jq; partial fetch
           # errors belong in .errors, not in a failed workflow
           works check --json
+          # exit 0 is not enough: the action builds the issue from .digest
+          node skills/radar/scripts/radar.js check --json > "$RUNNER_TEMP/radar.json"
+          jq -e '.digest.summary and .digest.body and (.digest.alerts | type == "array")' "$RUNNER_TEMP/radar.json" >/dev/null
+          jq -e '[.updates[] | has("lastVersion") and has("currentVersion")] | all' "$RUNNER_TEMP/radar.json" >/dev/null
           git checkout -- .radar/versions.json
 
   too-old-node:

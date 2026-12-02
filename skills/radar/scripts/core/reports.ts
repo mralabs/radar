@@ -24,7 +24,7 @@ import type {
   GitHubRelease,
   GitHubCommit
 } from './types.ts'
-import { appendVersionHistory, getVersionChangeType } from './history.ts'
+import { appendVersionHistory, getVersionChangeType, classifyChange, getPendingSince } from './history.ts'
 
 // ─────────────────────────────────────────────────────────────
 // Constants
@@ -192,6 +192,10 @@ export async function checkUpdates(
         return
       }
 
+      // From the state as loaded: this run's history append and
+      // latestReleaseDate overwrite would hide when the change first landed
+      const pendingSince = getPendingSince(versions.tools[tool.id], currentVersion, publishedAt)
+
       versions.tools[tool.id].currentVersion = currentVersion
       versions.tools[tool.id].latestReleaseDate = publishedAt
 
@@ -224,7 +228,13 @@ export async function checkUpdates(
       callbacks?.onToolResult?.(tool, result, hasUpdate)
 
       if (hasUpdate) {
-        updates.push({ tool, lastVersion, currentVersion })
+        updates.push({
+          tool,
+          lastVersion,
+          currentVersion,
+          change: classifyChange(lastVersion, currentVersion),
+          pendingSince
+        })
       } else {
         upToDate.push({ tool, version: currentVersion })
       }

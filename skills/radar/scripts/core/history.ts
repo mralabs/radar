@@ -4,7 +4,7 @@
  * Track version changes over time with semantic versioning analysis.
  */
 
-import type { VersionData, VersionHistoryEntry, VersionChangeType } from './types.ts'
+import type { VersionData, VersionHistoryEntry, VersionChangeType, PendingSince } from './types.ts'
 
 // ─────────────────────────────────────────────────────────────
 // SemVer Parsing
@@ -173,4 +173,85 @@ export function getBreakingChanges(versionData: VersionData): VersionHistoryEntr
  */
 export function getMajorChanges(versionData: VersionData): VersionHistoryEntry[] {
   return (versionData.history ?? []).filter(h => h.type === 'major')
+}
+
+// ─────────────────────────────────────────────────────────────
+// Pending-change classification (weekly digest)
+// ─────────────────────────────────────────────────────────────
+
+interface TaggedVersion {
+  prefix: string
+  major: number
+  minor: number
+  patch: number
+  prerelease: string | null
+}
+
+/**
+ * Split a release id into a non-digit prefix and a dotted `N.N[.N]` core.
+ *
+ * Stricter than parseVersion on purpose: a date (`2026-11-01`) or a bare
+ * integer would parse there as a huge major and fire a false alert.
+ */
+export function parseTaggedVersion(version: string): TaggedVersion | null {
+  const match = version
+    .trim()
+    .match(/^(\D*?)(\d+)\.(\d+)(?:\.(\d+))?(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/)
+  if (!match) return null
+  return {
+    prefix: match[1],
+    major: parseInt(match[2], 10),
+    minor: parseInt(match[3], 10),
+    patch: match[4] ? parseInt(match[4], 10) : 0,
+    prerelease: match[5] ?? null
+  }
+}
+
+/**
+ * Size of the change from the analyzed anchor to the current version.
+ *
+ * A prefix (`v`, `bun-v`, `release-`) is ignored only when both sides carry
+ * the very same one; anything else that is not a dotted version on both
+ * sides — commit pins, mismatched prefixes, dates — is `unknown`, never
+ * dropped. Major means a higher major number than the anchor, so a major
+ * that landed between two checks still counts.
+ */
+export function classifyChange(anchor: string, current: string): VersionChangeType {
+  const from = parseTaggedVersion(anchor)
+  const to = parseTaggedVersion(current)
+  if (!from || !to || from.prefix !== to.prefix) return 'unknown'
+
+  if (to.major > from.major) return 'major'
+  if (to.major < from.major) return 'unknown'
+  if (to.prerelease && !from.prerelease) return 'prerelease'
+  if (to.minor > from.minor) return 'minor'
+  if (to.minor === from.minor && to.patch > from.patch) return 'patch'
+  return 'unknown'
+}
+
+/**
+ * Compute pending-since from the tool's state AS LOADED — before this run
+ * appends the current version to history.
+ *
+ * History entries carry the release date only when the source returned one
+ * and the observation time otherwise; nothing in an entry says which, so the
+ * committed `latestReleaseDate` decides: null means the source gives no
+ * dates, and every history date is a lower bound.
+ */
+export function getPendingSince(
+  versionData: VersionData,
+  currentVersion: string,
+  publishedAt: string | null
+): PendingSince | null {
+  const history = versionData.history ?? []
+  const anchor = versionData.lastAnalyzedVersion
+  const anchorIndex = anchor ? history.findIndex(h => h.version === anchor) : -1
+
+  // Newest-first: the entry just before the anchor is the first one ahead of it
+  if (anchorIndex > 0) {
+    return { date: history[anchorIndex - 1].date, exact: versionData.latestReleaseDate != null }
+  }
+
+  const currentDate = publishedAt ?? history.find(h => h.version === currentVersion)?.date ?? null
+  return currentDate ? { date: currentDate, exact: false } : null
 }

@@ -28,7 +28,8 @@ import {
   getLatestTagSha,
   getVersionHistory,
   getBreakingChanges,
-  formatVersion
+  formatVersion,
+  buildDigest
 } from './core/index.ts'
 import type { ToolType } from './core/index.ts'
 import { resolveGitHubToken } from './auth.ts'
@@ -157,7 +158,9 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
   if (asJson) {
     const result = await checkUpdates(registry, versions, options)
     saveVersions(VERSIONS_PATH, versions)
-    console.log(JSON.stringify(result, null, 2))
+    // The weekly action builds its issue from .digest; the rest of the
+    // payload keeps its pre-0.8 shape for older actions
+    console.log(JSON.stringify({ ...result, digest: buildDigest(result, new Date()) }, null, 2))
     return
   }
 

@@ -5,7 +5,8 @@
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkUpdates, listTools, getChangelog, sliceChangelogSince } from '../skills/radar/scripts/core/reports.ts'
-import type { Registry, Versions } from '../skills/radar/scripts/core/types.ts'
+import { buildDigest } from '../skills/radar/scripts/core/digest.ts'
+import type { Registry, Versions, Tool, CheckResult, VersionResult } from '../skills/radar/scripts/core/types.ts'
 
 describe('listTools', () => {
   const registry: Registry = {
@@ -541,5 +542,136 @@ describe('checkUpdates baseline lifecycle', () => {
     assert.strictEqual(second.errors.length, 1)
     assert.strictEqual(versions.tools['tool-x'].currentVersion, '1.0.0')
     assert.strictEqual(versions.tools['tool-x'].lastAnalyzedVersion, '1.0.0')
+  })
+})
+
+describe('checkUpdates change size and pending-since', () => {
+  const tool = (id: string, type: Tool['type'] = 'github'): Tool => ({
+    id, name: id, category: 'official', type, source: 'x/y', url: null, status: 'active'
+  })
+
+  it('classifies against the analyzed anchor and dates from the state as loaded', async () => {
+    const registry: Registry = { version: '1.0.0', categories: {}, tools: [tool('ts')] }
+    const versions: Versions = {
+      lastChecked: null,
+      tools: {
+        ts: {
+          lastAnalyzedVersion: '6.0.3',
+          latestReleaseDate: '2026-09-01T00:00:00Z',
+          history: [
+            { version: '7.0.0', date: '2026-09-01T00:00:00Z', type: 'major' },
+            { version: '6.0.3', date: '2026-06-01T00:00:00Z', type: 'patch' }
+          ]
+        }
+      }
+    }
+    const fetcher = async (): Promise<VersionResult> => ({ version: '7.0.1', publishedAt: '2026-11-01T00:00:00Z', error: null })
+
+    const result = await checkUpdates(registry, versions, {}, undefined, fetcher)
+
+    assert.strictEqual(result.updates.length, 1)
+    assert.strictEqual(result.updates[0].change, 'major')
+    // 7.0.0 came first after the anchor — not this run's freshly appended 7.0.1
+    assert.deepStrictEqual(result.updates[0].pendingSince, { date: '2026-09-01T00:00:00Z', exact: true })
+  })
+
+  it('a web tool first seeing a new version has unknown pending-since, never dropped', async () => {
+    const registry: Registry = { version: '1.0.0', categories: {}, tools: [tool('page', 'web')] }
+    const versions: Versions = {
+      lastChecked: null,
+      tools: {
+        page: {
+          lastAnalyzedVersion: '1.4.0',
+          latestReleaseDate: null,
+          history: [{ version: '1.4.0', date: '2026-10-01T00:00:00Z', type: 'unknown' }]
+        }
+      }
+    }
+    const fetcher = async (): Promise<VersionResult> => ({ version: '1.4.7', publishedAt: null, error: null })
+
+    const result = await checkUpdates(registry, versions, {}, undefined, fetcher)
+
+    assert.strictEqual(result.updates.length, 1)
+    assert.strictEqual(result.updates[0].change, 'patch')
+    assert.strictEqual(result.updates[0].pendingSince, null)
+  })
+})
+
+describe('buildDigest', () => {
+  const NOW = new Date('2026-12-02T07:00:00Z')
+  const tool = (id: string): Tool => ({
+    id, name: `Name ${id}`, category: 'official', type: 'github', source: 'x/y', url: null, status: 'active'
+  })
+  const empty = (): CheckResult => ({ updates: [], upToDate: [], baselined: [], errors: [] })
+
+  const mixed = (): CheckResult => ({
+    ...empty(),
+    updates: [
+      { tool: tool('ts'), lastVersion: '6.0.3', currentVersion: '7.0.1', change: 'major',
+        pendingSince: { date: '2026-08-26T00:00:00Z', exact: true } },
+      { tool: tool('bun'), lastVersion: 'bun-v1.3.14', currentVersion: 'bun-v1.4.5', change: 'minor',
+        pendingSince: { date: '2026-11-04T00:00:00Z', exact: false } },
+      { tool: tool('skills'), lastVersion: 'commit-38a2ff8', currentVersion: 'commit-83021e2', change: 'unknown',
+        pendingSince: null },
+      { tool: tool('pre'), lastVersion: '1.0.0', currentVersion: '1.1.0-rc.1', change: 'prerelease',
+        pendingSince: { date: '2026-11-30T00:00:00Z', exact: true } },
+      { tool: tool('pat'), lastVersion: '1.0.0', currentVersion: '1.0.1', change: 'patch',
+        pendingSince: { date: '2026-11-30T00:00:00Z', exact: true } }
+    ],
+    errors: [{ tool: tool('nv'), error: 'HTTP 404' }],
+    baselined: [{ tool: tool('fresh'), version: '2.0.0' }]
+  })
+
+  it('summarises volume and the oldest age, counting unknown ages', () => {
+    const digest = buildDigest(mixed(), NOW)
+    assert.strictEqual(digest.summary, '5 tools pending, oldest for 14 weeks, age unknown for 1')
+    assert.ok(digest.body.split('\n')[0].includes(digest.summary))
+    assert.ok(digest.body.split('\n')[0].includes('2026-12-02'))
+  })
+
+  it('marks a lower-bound oldest age with ≥', () => {
+    const result = empty()
+    result.updates = [mixed().updates[1]]
+    assert.strictEqual(buildDigest(result, NOW).summary, '1 tool pending, oldest for ≥ 4 weeks')
+  })
+
+  it('says "age unknown" when no update has a date', () => {
+    const result = empty()
+    result.updates = [mixed().updates[2]]
+    assert.strictEqual(buildDigest(result, NOW).summary, '1 tool pending, age unknown')
+  })
+
+  it('lists every update with its size and age, every error and every baselined tool', () => {
+    const { body } = buildDigest(mixed(), NOW)
+    assert.ok(body.includes('- **Name ts**: 6.0.3 → 7.0.1 · major · pending since 2026-08-26 (14 weeks)'))
+    assert.ok(body.includes('- **Name bun**: bun-v1.3.14 → bun-v1.4.5 · minor · pending since ≥ 2026-11-04 (≥ 4 weeks)'))
+    assert.ok(body.includes('- **Name skills**: commit-38a2ff8 → commit-83021e2 · unknown · pending since: unknown'))
+    assert.ok(body.includes('· prerelease · pending since 2026-11-30 (under a week)'))
+    assert.ok(body.includes('- **Name pat**: 1.0.0 → 1.0.1 · patch'))
+    assert.ok(body.includes('- **Name nv**: HTTP 404'))
+    assert.ok(body.includes('- **Name fresh** (now at 2.0.0)'))
+  })
+
+  it('alerts on exactly majors, errors and baselined tools', () => {
+    const keys = buildDigest(mixed(), NOW).alerts.map(a => a.key)
+    assert.deepStrictEqual(keys, ['major:ts@7', 'error:nv', 'unbaselined:fresh'])
+  })
+
+  it('keys a CalVer or prefixed major on the current major number', () => {
+    const result = empty()
+    result.updates = [
+      { tool: tool('r'), lastVersion: 'v43.270.0', currentVersion: 'v45.6.0', change: 'major', pendingSince: null }
+    ]
+    assert.deepStrictEqual(buildDigest(result, NOW).alerts.map(a => a.key), ['major:r@45'])
+  })
+
+  it('says "Nothing pending" with no updates, still listing errors', () => {
+    const result = empty()
+    result.errors = [{ tool: tool('nv'), error: 'HTTP 404' }]
+    const digest = buildDigest(result, NOW)
+    assert.strictEqual(digest.summary, 'Nothing pending')
+    assert.ok(digest.body.startsWith('**Nothing pending**'))
+    assert.ok(digest.body.includes('- **Name nv**: HTTP 404'))
+    assert.deepStrictEqual(digest.alerts.map(a => a.key), ['error:nv'])
   })
 })

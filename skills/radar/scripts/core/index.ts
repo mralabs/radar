@@ -47,7 +47,10 @@ export type {
   UpdateInfo,
   UpToDateInfo,
   ErrorInfo,
-  CheckResult
+  CheckResult,
+  PendingSince,
+  Digest,
+  DigestAlert
 } from './types.ts'
 
 // API Clients
@@ -116,5 +119,10 @@ export {
   appendVersionHistory,
   getVersionHistory,
   getBreakingChanges,
-  getMajorChanges
+  getMajorChanges,
+  classifyChange,
+  getPendingSince
 } from './history.ts'
+
+// Digest
+export { buildDigest } from './digest.ts'

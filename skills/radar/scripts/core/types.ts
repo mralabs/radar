@@ -165,6 +165,16 @@ export interface UpdateInfo {
   tool: Tool
   lastVersion: string
   currentVersion: string
+  /** Size of the change from the analyzed anchor (lastVersion) */
+  change: VersionChangeType
+  /** Waiting since — null when no date is known at all */
+  pendingSince: PendingSince | null
+}
+
+/** Since when a change has waited; `exact: false` = lower bound */
+export interface PendingSince {
+  date: string
+  exact: boolean
 }
 
 export interface UpToDateInfo {
@@ -188,4 +198,18 @@ export interface CheckResult {
   upToDate: UpToDateInfo[]
   baselined: BaselineInfo[]
   errors: ErrorInfo[]
+}
+
+/** One threshold crossing worth a notification, keyed for dedup */
+export interface DigestAlert {
+  /** `major:<id>@<major>`, `error:<id>` or `unbaselined:<id>` */
+  key: string
+  text: string
+}
+
+/** The weekly digest issue, built from a CheckResult */
+export interface Digest {
+  summary: string
+  body: string
+  alerts: DigestAlert[]
 }
