@@ -533,16 +533,19 @@ export async function getChangelog(
       bridgedPackage
     )
 
-    let warning: string | undefined
-    if (sinceVersion && !anchorFound) {
-      warning =
-        `Anchor version ${sinceVersion} not found among ${source} release tags — ` +
-        `showing the ${releases.length} newest releases; the range may be incomplete.`
-    } else if (truncated) {
-      warning = `Release list truncated at ${releases.length} — older entries not fetched.`
-    }
-
     if (releases.length > 0) {
+      // Release warnings describe the releases shown, so they exist only
+      // here. A repo with no releases cannot "miss" its anchor among them;
+      // the fallbacks below judge their own range.
+      let warning: string | undefined
+      if (sinceVersion && !anchorFound) {
+        warning =
+          `Anchor version ${sinceVersion} not found among ${source} release tags — ` +
+          `showing the ${releases.length} newest releases; the range may be incomplete.`
+      } else if (truncated) {
+        warning = `Release list truncated at ${releases.length} — older entries not fetched.`
+      }
+
       const changelogReleases: ChangelogRelease[] = releases.map((r: GitHubRelease) => ({
         tag: r.tag_name,
         name: r.name && r.name !== r.tag_name ? r.name : undefined,
@@ -610,11 +613,12 @@ export async function getChangelog(
     } else {
       const COMMIT_WINDOW = 10
       commits = await getGitHubCommits(source, COMMIT_WINDOW)
-      if (commits.length > 0) {
-        commitWarning =
-          `No releases found and anchor ${sinceVersion ?? '(none)'} not resolvable — ` +
-          `showing only the latest ${commits.length} commits; the range may be incomplete.`
-      }
+      commitWarning =
+        commits.length > 0
+          ? `No releases found and anchor ${sinceVersion ?? '(none)'} not resolvable — ` +
+            `showing only the latest ${commits.length} commits; the range may be incomplete.`
+          : `No releases, changelog file or commits could be read from ${source} — ` +
+            'nothing to show, which does not mean nothing changed.'
     }
 
     if (commits.length > 0) {
@@ -628,11 +632,13 @@ export async function getChangelog(
         tool,
         type: 'commits',
         commits: changelogCommits,
-        warning: [warning, commitWarning].filter(Boolean).join(' ') || undefined
+        warning: commitWarning
       }
     }
 
-    return { tool, type: 'releases', releases: [], warning }
+    // An empty result is complete only when the compare API resolved the
+    // anchor and found nothing after it; every other path set a warning.
+    return { tool, type: 'releases', releases: [], warning: commitWarning }
   } catch (err) {
     return {
       tool,

@@ -302,6 +302,114 @@ describe('getChangelog — changelog file fallback', () => {
   })
 })
 
+describe('getChangelog — range warnings', () => {
+  const realFetch = globalThis.fetch
+
+  afterEach(() => {
+    globalThis.fetch = realFetch
+  })
+
+  const registry: Registry = {
+    version: '1.0.0',
+    categories: { deps: { name: 'Deps' } },
+    tools: [
+      { id: 'lib', name: 'Lib', category: 'deps', type: 'github', source: 'o/r', url: null, status: 'active' }
+    ]
+  }
+
+  const versionsAt = (anchor: string): Versions => ({
+    lastChecked: null,
+    tools: { lib: { currentVersion: 'commit-fffffff', lastAnalyzedVersion: anchor } }
+  })
+
+  const commit = (sha: string) => ({ sha, commit: { author: { date: '2026-11-04' }, message: `change ${sha}` } })
+
+  interface Stub {
+    releases?: unknown[]
+    compare?: (page: number) => unknown
+    recent?: unknown[]
+  }
+
+  // No changelog file anywhere: these cases are about the release and
+  // commit paths, so the file fallback must always miss.
+  const stub = ({ releases = [], compare, recent }: Stub) => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('/releases')) return Response.json(releases)
+      if (url.includes('/compare/') && compare) {
+        const page = Number(new URL(url).searchParams.get('page'))
+        return Response.json(compare(page))
+      }
+      if (url.includes('/commits?') && recent) return Response.json(recent)
+      return new Response('not found', { status: 404 })
+    }) as typeof fetch
+  }
+
+  it('gives no warning when a repo without releases resolves its anchor by compare', async () => {
+    // The Agent Skills spec / nvchecker shape: no GitHub releases at all,
+    // and the compare API returns the exact range since the anchor
+    stub({ compare: () => ({ total_commits: 2, commits: [commit('aaaaaaa'), commit('bbbbbbb')] }) })
+
+    const result = await getChangelog(registry, 'lib', versionsAt('commit-38a2ff8'))
+
+    assert.strictEqual(result?.type, 'commits')
+    assert.strictEqual(result?.commits?.length, 2)
+    assert.strictEqual(result?.warning, undefined)
+  })
+
+  it('gives no warning when the resolved anchor is HEAD and nothing came after it', async () => {
+    stub({ compare: () => ({ total_commits: 0, commits: [] }) })
+
+    const result = await getChangelog(registry, 'lib', versionsAt('commit-38a2ff8'))
+
+    assert.deepStrictEqual(result?.releases, [])
+    assert.strictEqual(result?.warning, undefined)
+  })
+
+  it('still warns when releases exist but none matches the anchor', async () => {
+    stub({ releases: [{ tag_name: 'v3.0.0', name: 'v3.0.0', body: 'x', published_at: '2026-11-01T00:00:00Z' }] })
+
+    const result = await getChangelog(registry, 'lib', versionsAt('1.0.0'))
+
+    assert.strictEqual(result?.type, 'releases')
+    assert.ok(result?.warning?.includes('not found among o/r release tags'))
+    assert.ok(result?.warning?.includes('may be incomplete'))
+  })
+
+  it('still warns when the compare range exceeds the commit fetch limit', async () => {
+    const page = (n: number) =>
+      Array.from({ length: 100 }, (_, i) => commit(`p${n}c${String(i).padStart(3, '0')}`))
+    stub({ compare: (n: number) => ({ total_commits: 450, commits: page(n) }) })
+
+    const result = await getChangelog(registry, 'lib', versionsAt('commit-38a2ff8'))
+
+    assert.strictEqual(result?.type, 'commits')
+    assert.strictEqual(result?.commits?.length, 300)
+    assert.ok(result?.warning?.includes('Showing 300 of 450 commits'))
+    assert.strictEqual(result?.warning?.includes('release tags'), false)
+  })
+
+  it('still warns when the anchor is unresolvable and only a commit window is shown', async () => {
+    stub({ recent: [commit('ccccccc')] })
+
+    const result = await getChangelog(registry, 'lib', versionsAt('commit-0000000'))
+
+    assert.strictEqual(result?.type, 'commits')
+    assert.ok(result?.warning?.includes('not resolvable'))
+    assert.ok(result?.warning?.includes('may be incomplete'))
+    assert.strictEqual(result?.warning?.includes('release tags'), false)
+  })
+
+  it('warns instead of looking complete when nothing at all could be read', async () => {
+    stub({})
+
+    const result = await getChangelog(registry, 'lib', versionsAt('commit-0000000'))
+
+    assert.deepStrictEqual(result?.releases, [])
+    assert.ok(result?.warning?.includes('does not mean nothing changed'))
+  })
+})
+
 describe('web tool source shape', () => {
   const realFetch = globalThis.fetch
 
