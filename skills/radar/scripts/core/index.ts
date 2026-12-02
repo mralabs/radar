@@ -110,6 +110,7 @@ export type {
 // History
 export {
   parseVersion,
+  formatVersion,
   getVersionChangeType,
   isBreakingChange,
   appendVersionHistory,

@@ -27,7 +27,8 @@ import {
   getGitHubFileText,
   getLatestTagSha,
   getVersionHistory,
-  getBreakingChanges
+  getBreakingChanges,
+  formatVersion
 } from './core/index.ts'
 import type { ToolType } from './core/index.ts'
 import { resolveGitHubToken } from './auth.ts'
@@ -429,9 +430,9 @@ function cmdMarkAnalyzed(args: string[]): void {
   const versions = loadVersions(VERSIONS_PATH)
   const result = markAnalyzed(registry, versions, toolId, version)
 
-  if (result.success && result.tool) {
+  if (result.success && result.tool && result.newVersion) {
     saveVersions(VERSIONS_PATH, versions)
-    log(GREEN, `Marked ${result.tool.name} as analyzed at v${result.newVersion}`)
+    log(GREEN, `Marked ${result.tool.name} as analyzed at ${formatVersion(result.newVersion)}`)
     if (result.oldVersion) {
       console.log(`  Previous: ${result.oldVersion}`)
     }

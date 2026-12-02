@@ -44,6 +44,16 @@ export function parseVersion(version: string): ParsedVersion | null {
 }
 
 /**
+ * A version as people read it: `v1.2.3` for a bare dotted version, and every
+ * other shape exactly as stored. Tag-style ids (`bun-v1.4.5`), commit anchors
+ * (`commit-83021e2`) and already-prefixed versions would only be mangled by a
+ * blind `v`, and a dotless number (a date-like `2026-11-01`) is not one.
+ */
+export function formatVersion(version: string): string {
+  return /^\d+\.\d+(?:\.\d+)?(?:[-+].+)?$/.test(version) ? `v${version}` : version
+}
+
+/**
  * Determine the type of version change
  */
 export function getVersionChangeType(
