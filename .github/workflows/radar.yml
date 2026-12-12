@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: mralabs/radar@a09f39bf2487e07ea9c15794bc4aea8f6619c909 # v0.9.3
+      - uses: mralabs/radar@6062c0e167fc55ae0d3150836a070d1254709dc6 # v0.9.4
 
       # ── Optional: full AI analysis written into the digest ─────────────
       # Requires ANTHROPIC_API_KEY secret. Uncomment to enable (and pin the
