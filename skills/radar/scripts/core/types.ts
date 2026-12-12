@@ -96,6 +96,12 @@ export interface VersionResult {
   version: string | null
   publishedAt: string | null
   error: string | null
+  /**
+   * Set when the version did NOT come from the source's API: the GitHub
+   * API failed with `apiError` and git tags answered instead. Such a
+   * version has no release date and may be a tag without a release.
+   */
+  fallback?: { source: 'git'; apiError: string }
 }
 
 export interface GitHubRelease {
@@ -193,11 +199,18 @@ export interface BaselineInfo {
   version: string
 }
 
+/** A tool that WAS checked, but by a weaker route than usual */
+export interface WarningInfo {
+  tool: Tool
+  warning: string
+}
+
 export interface CheckResult {
   updates: UpdateInfo[]
   upToDate: UpToDateInfo[]
   baselined: BaselineInfo[]
   errors: ErrorInfo[]
+  warnings: WarningInfo[]
 }
 
 /** One threshold crossing worth a notification, keyed for dedup */

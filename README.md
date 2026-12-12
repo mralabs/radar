@@ -113,6 +113,14 @@ To lift the anonymous 60 req/h GitHub API limit, set `GITHUB_TOKEN` (or
 machine already logged in to the gh CLI is authenticated without any setup —
 and stays anonymous if gh is missing or logged out.
 
+When the GitHub API refuses anyway — the rate limit, or a sandbox whose
+proxy blocks `api.github.com` (Claude cloud sessions do, for every repo not
+attached to the session) — radar falls back to `git`: versions from
+`git ls-remote` tags, changelogs from the repo's `CHANGELOG.md`. Results
+obtained that way are marked, since tags carry no release date and release
+notes are only in the API. Without `git` on the PATH the API error is
+reported as before.
+
 ## License
 
 MIT

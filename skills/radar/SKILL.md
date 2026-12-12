@@ -102,6 +102,11 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
    radar machine-checks only the version string there. WebFetch the page
    yourself and analyze that range; if the page shows nothing about those
    versions, say so rather than reporting on whatever it does show.
+   The same hand-off happens for any tool when the GitHub API refuses and
+   no changelog file is readable: the output is the releases URL and the
+   range. Fetch it; if you cannot, report that tool as not analyzed.
+   Relay every `⚠` line — a changelog read "as a raw file" or "with git"
+   did not include GitHub release notes.
 3. Analyze. For every meaningful change, ground it in this project:
    - Read the relevant part of THIS repo (roadmap, the subsystem the
      change touches) before claiming impact.
@@ -163,6 +168,12 @@ No boilerplate — a tool with nothing relevant gets one ✅ line.
   `GITHUB_TOKEN`/`GH_TOKEN`, or falls back to `gh auth token` when neither
   is set. If checks error, run `radar.js rate-limit` — it shows the current
   quota and whether the run is authenticated at all.
+- Where the GitHub API is refused outright (a cloud session whose proxy
+  allows `api.github.com` only for its own repos answers 403), radar reads
+  versions from git tags instead and marks them `(via git — API
+  unavailable)`. Those versions have no release date and a tag is not
+  always a published release — say so when you report them. A tool whose
+  git tags disagree with the recorded version is an error, not an update.
 - Registry `notes`/`features` are curated knowledge, not cache — improve
   them whenever a deep-dive teaches you something.
 - Never auto-add tools or auto-create tasks; the registry stays curated

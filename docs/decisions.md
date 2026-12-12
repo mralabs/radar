@@ -49,6 +49,43 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   `check` came out 2% apart (1592ms vs 1623ms). bun is supported because it
   rescues an old-node machine, not because it is faster here.
 
+## GitHub API first, git as the fallback
+
+  Decided 2026-12-12, after radar's first run in a Claude cloud session: the
+  sandbox proxy answered 403 for `api.github.com` on every repo not attached
+  to the session ("GitHub access to this repository is not enabled for this
+  session"), public ones included, while `git ls-remote` against the same
+  repos worked. 39 of 55 tools went unchecked.
+  Git is not the primary source because it knows less. Tags carry no release
+  date (stale detection and pending-since need one), no notion of which tag
+  the maintainers published as the latest release, and no release notes at
+  all. It also needs a `git` binary, which the API path never did. So the
+  order is fixed: API, and git only when the API call failed.
+  The fallback picks the highest stable `X.Y.Z` tag, because
+  `releases/latest` never returns a pre-release. The two can still disagree
+  (a tag pushed before its release, monorepo tags like `pkg@1.2.3`, a
+  backport published after a newer major), and a run that alternates between
+  an API-capable machine and a blocked one would then report the same
+  "update" back and forth. Hence `fallbackAdvances`: a git-derived version
+  is accepted only when it is the recorded one or provably newer; anything
+  else keeps the record and is reported as an error. For the same reason
+  tags that are not plain versions are an error rather than a `commit-<sha>`
+  — the API would have named a tag there.
+  Any API failure triggers it, not just 403: an anonymous rate limit is a
+  403 too, and for a 5xx or a bad token git is still the better answer than
+  none. When neither the API nor git gets a network answer, git is switched
+  off for the rest of the run so a dead network does not cost a git timeout
+  per tool; an HTTP answer does not trip that, since the proxy blocks per
+  repo.
+  Changelogs: release notes exist only in the API. Without it radar reads
+  `CHANGELOG.md`/`CHANGES.md` from `raw.githubusercontent.com`, then with a
+  `--depth 1 --filter=blob:none --no-checkout` clone plus `git show` (one
+  commit, its trees, one blob — measured at ~2 s for a 1.6 MB changelog; a
+  plain shallow clone downloads every file). If that yields nothing, the
+  result is the releases URL and the range for the agent to fetch, the same
+  hand-off `web` tools get. `releases.atom` was considered and rejected: its
+  bodies are HTML, and radar does not scrape release notes.
+
 ## `web` source: pattern matching order
 
   A custom `pattern` is matched against the stripped text first and the raw

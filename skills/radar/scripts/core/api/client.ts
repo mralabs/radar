@@ -14,6 +14,21 @@ export interface FetchOptions {
 }
 
 /**
+ * A non-2xx, non-404 answer. Carries the status so callers can tell "the
+ * server refused" (rate limit, a proxy that blocks the host) from a network
+ * failure, without parsing the message.
+ */
+export class HttpError extends Error {
+  readonly status: number
+
+  constructor(status: number, body: string) {
+    super(`HTTP ${status}: ${body}`)
+    this.name = 'HttpError'
+    this.status = status
+  }
+}
+
+/**
  * GET a URL
  *
  * @returns Response, null for 404, or throws on error
@@ -43,7 +58,7 @@ async function request(url: string, accept: string, options: FetchOptions): Prom
 
     if (!response.ok) {
       const text = await response.text()
-      throw new Error(`HTTP ${response.status}: ${text}`)
+      throw new HttpError(response.status, text)
     }
 
     return response

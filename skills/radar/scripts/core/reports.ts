@@ -4,7 +4,7 @@
  * Check updates, list tools, get changelog, suggest features.
  */
 
-import { getGitHubVersion, getGitHubReleasesSince, getGitHubCommits, getGitHubCommitsSince, getGitHubFileText, extractGitHubRepo, getNPMRepoUrl, getPyPIRepoUrl, getNuGetRepoUrl } from './api/index.ts'
+import { HttpError, getGitHubVersion, getGitHubReleasesSince, getGitHubCommits, getGitHubCommitsSince, getGitHubFileText, getRepoFileWithoutApi, describeApiError, extractGitHubRepo, getNPMRepoUrl, getPyPIRepoUrl, getNuGetRepoUrl } from './api/index.ts'
 import { getPyPIVersion } from './api/index.ts'
 import { getNPMVersion } from './api/index.ts'
 import { getNuGetVersion } from './api/index.ts'
@@ -21,10 +21,11 @@ import type {
   UpToDateInfo,
   BaselineInfo,
   ErrorInfo,
+  WarningInfo,
   GitHubRelease,
   GitHubCommit
 } from './types.ts'
-import { appendVersionHistory, getVersionChangeType, classifyChange, getPendingSince } from './history.ts'
+import { appendVersionHistory, getVersionChangeType, classifyChange, getPendingSince, parseTaggedVersion } from './history.ts'
 
 // ─────────────────────────────────────────────────────────────
 // Constants
@@ -133,6 +134,35 @@ export interface CheckUpdatesCallbacks {
   onToolResult?: (tool: Tool, result: VersionResult, hasUpdate: boolean, isNew?: boolean) => void
 }
 
+/**
+ * May a git-fallback version replace the recorded one?
+ *
+ * Only when it is provably the same or newer: equal, a newer dotted
+ * version under the same prefix, or commit pin → commit pin (HEAD is what
+ * the API's commit fallback reports too). Everything else — `pkg@1.2.3`
+ * recorded but a bare tag or a commit seen, a lower version — means git
+ * and the API disagree about what "latest" is, and the API's answer on
+ * record is the better one.
+ */
+export function fallbackAdvances(recorded: string, seen: string): boolean {
+  if (recorded === seen) return true
+  if (recorded.startsWith('commit-') || seen.startsWith('commit-')) {
+    return recorded.startsWith('commit-') && seen.startsWith('commit-')
+  }
+
+  const from = parseTaggedVersion(recorded)
+  const to = parseTaggedVersion(seen)
+  if (!from || !to || from.prefix !== to.prefix) return false
+
+  const core =
+    to.major - from.major || to.minor - from.minor || to.patch - from.patch
+  if (core !== 0) return core > 0
+  // Same core: a stable release follows its own pre-release, never the reverse
+  if (from.prerelease === null) return false
+  if (to.prerelease === null) return true
+  return to.prerelease.localeCompare(from.prerelease, 'en', { numeric: true }) > 0
+}
+
 /** Injectable for tests — production callers use the default fetchVersion */
 export type VersionFetcher = (tool: Tool) => Promise<VersionResult>
 
@@ -169,6 +199,7 @@ export async function checkUpdates(
   const upToDate: UpToDateInfo[] = []
   const baselined: BaselineInfo[] = []
   const errors: ErrorInfo[] = []
+  const warnings: WarningInfo[] = []
 
   const checkOne = async (tool: Tool): Promise<void> => {
     callbacks?.onToolStart?.(tool)
@@ -192,12 +223,38 @@ export async function checkUpdates(
         return
       }
 
+      const recorded = versions.tools[tool.id].currentVersion ?? null
+
+      if (result.fallback) {
+        // A fallback that disagrees with the record is not an update — it
+        // is two sources defining "latest" differently. Keep the record.
+        if (recorded && !fallbackAdvances(recorded, currentVersion)) {
+          const error =
+            `GitHub API unavailable (${result.fallback.apiError}); git tags show ${currentVersion}, ` +
+            `which is not a newer form of the recorded ${recorded} — state kept, not verified`
+          versions.tools[tool.id].lastError = error
+          errors.push({ tool, error })
+          callbacks?.onToolResult?.(tool, { version: null, publishedAt: null, error }, false)
+          return
+        }
+        warnings.push({
+          tool,
+          warning:
+            `version ${currentVersion} read from git tags — GitHub API unavailable ` +
+            `(${result.fallback.apiError}). Release date unknown; a tag is not always a published release.`
+        })
+      }
+
       // From the state as loaded: this run's history append and
       // latestReleaseDate overwrite would hide when the change first landed
       const pendingSince = getPendingSince(versions.tools[tool.id], currentVersion, publishedAt)
 
       versions.tools[tool.id].currentVersion = currentVersion
-      versions.tools[tool.id].latestReleaseDate = publishedAt
+      // The fallback knows no dates: for an unchanged version, keep the one
+      // the API recorded rather than wiping it with null
+      if (!(result.fallback && recorded === currentVersion)) {
+        versions.tools[tool.id].latestReleaseDate = publishedAt
+      }
 
       if (apiError) {
         versions.tools[tool.id].lastError = apiError
@@ -257,7 +314,7 @@ export async function checkUpdates(
     Array.from({ length: Math.min(CONCURRENCY, tools.length) }, worker)
   )
 
-  return { updates, upToDate, baselined, errors }
+  return { updates, upToDate, baselined, errors, warnings }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -480,6 +537,105 @@ export function sliceChangelogSince(
   }
 }
 
+/** The files a repo's own changelog usually lives in, in lookup order */
+const CHANGELOG_PATHS = ['CHANGELOG.md', 'CHANGES.md']
+
+/**
+ * Turn a changelog file's text into a result, or null when it has no
+ * version sections to show. `leadWarning` goes first — it is how a caller
+ * says the file was read by a weaker route.
+ */
+function changelogFromFile(
+  tool: Tool,
+  source: string,
+  path: string,
+  text: string,
+  sinceVersion: string | null,
+  bridgedPackage: string | null,
+  leadWarning?: string
+): ChangelogResult | null {
+  const slice = sliceChangelogSince(text, sinceVersion)
+  if (!slice || slice.sections === 0) return null
+
+  let fileWarning: string | undefined
+  if (!slice.anchorFound) {
+    fileWarning =
+      `Anchor version ${sinceVersion} not found in ${path} — ` +
+      `showing the ${slice.sections} newest sections; the range may be incomplete.`
+  } else if (slice.truncated) {
+    fileWarning = `Showing only the ${slice.sections} newest sections of ${path} — older entries omitted.`
+  }
+
+  // A bridged package reads the REPO's changelog file — in a monorepo
+  // that file (and its version anchors) may belong to other packages
+  const bridgeWarning = bridgedPackage
+    ? `${path} read from ${source} via the ${bridgedPackage} package bridge — ` +
+      'if that repo is a monorepo, sections may cover other packages.'
+    : undefined
+
+  return {
+    tool,
+    type: 'changelog-file',
+    path,
+    markdown: slice.markdown,
+    warning: [leadWarning, fileWarning, bridgeWarning].filter(Boolean).join(' ') || undefined
+  }
+}
+
+/**
+ * What is left when the GitHub API refuses (`apiError`): the repo's
+ * changelog file by a route that needs no API, and failing that, the
+ * releases page handed to the agent — the same deal a `web` tool gets.
+ * Returns null when nothing answered, so the caller reports the error.
+ */
+async function changelogWithoutApi(
+  tool: Tool,
+  source: string,
+  sinceVersion: string | null,
+  currentVersion: string | null,
+  bridgedPackage: string | null,
+  apiError: unknown
+): Promise<ChangelogResult | null> {
+  const reason = describeApiError(apiError)
+  const url = `https://github.com/${source}/releases`
+
+  const file = await getRepoFileWithoutApi(source, CHANGELOG_PATHS)
+  if (file) {
+    const result = changelogFromFile(
+      tool,
+      source,
+      file.path,
+      file.text,
+      sinceVersion,
+      bridgedPackage,
+      `GitHub API unavailable (${reason}) — ${file.path} was read ${file.via === 'git' ? 'with git' : 'as a raw file'} ` +
+        `instead, and GitHub release notes were NOT read. If the file looks behind, compare with ${url}.`
+    )
+    if (result) return result
+  }
+
+  // Hand over only when something answered: with no network at all the
+  // agent could not fetch the page either, and an error is the honest result
+  if (!(apiError instanceof HttpError) && !file) return null
+
+  // A file that was read but shows nothing after the anchor is not proof
+  // of "no changes" — release notes can be ahead of it
+  const fileState = file
+    ? `${file.path} shows no section newer than ${sinceVersion ?? 'its start'}`
+    : 'no changelog file reachable without it'
+
+  return {
+    tool,
+    type: 'web',
+    url,
+    warning:
+      `radar could not read release notes for ${source} — GitHub API unavailable (${reason}) and ` +
+      `${fileState}. Fetch ${url} yourself and analyze ` +
+      `${sinceVersion ?? '(no baseline)'} → ${currentVersion ?? '(unknown)'}. ` +
+      'Nothing shown here does not mean nothing changed.'
+  }
+}
+
 /**
  * Get changelog/release notes for a tool.
  *
@@ -574,35 +730,11 @@ export async function getChangelog(
     // No releases → try the repo's changelog file before bare commits:
     // many projects (npm libs especially) tag without GitHub releases but
     // keep a CHANGELOG.md, which is far better analysis material.
-    for (const path of ['CHANGELOG.md', 'CHANGES.md']) {
+    for (const path of CHANGELOG_PATHS) {
       const text = await getGitHubFileText(source, path)
       if (!text) continue
-      const slice = sliceChangelogSince(text, sinceVersion)
-      if (!slice || slice.sections === 0) continue
-
-      let fileWarning: string | undefined
-      if (!slice.anchorFound) {
-        fileWarning =
-          `Anchor version ${sinceVersion} not found in ${path} — ` +
-          `showing the ${slice.sections} newest sections; the range may be incomplete.`
-      } else if (slice.truncated) {
-        fileWarning = `Showing only the ${slice.sections} newest sections of ${path} — older entries omitted.`
-      }
-
-      // A bridged package reads the REPO's changelog file — in a monorepo
-      // that file (and its version anchors) may belong to other packages
-      const bridgeWarning = bridgedPackage
-        ? `${path} read from ${source} via the ${bridgedPackage} package bridge — ` +
-          'if that repo is a monorepo, sections may cover other packages.'
-        : undefined
-
-      return {
-        tool,
-        type: 'changelog-file',
-        path,
-        markdown: slice.markdown,
-        warning: [fileWarning, bridgeWarning].filter(Boolean).join(' ') || undefined
-      }
+      const fromFile = changelogFromFile(tool, source, path, text, sinceVersion, bridgedPackage)
+      if (fromFile) return fromFile
     }
 
     // Fall back to commits. With an anchor, the compare API covers the
@@ -650,6 +782,16 @@ export async function getChangelog(
     // anchor and found nothing after it; every other path set a warning.
     return { tool, type: 'releases', releases: [], warning: commitWarning }
   } catch (err) {
+    const withoutApi = await changelogWithoutApi(
+      tool,
+      source,
+      sinceVersion,
+      versionData?.currentVersion ?? null,
+      bridgedPackage,
+      err
+    )
+    if (withoutApi) return withoutApi
+
     return {
       tool,
       type: 'releases',

@@ -99,6 +99,14 @@ export function buildDigest(result: CheckResult, now: Date): Digest {
       ...result.errors.map(e => `- **${e.tool.name}**: ${e.error}`)
     )
   }
+  const warnings = result.warnings
+  if (warnings.length > 0) {
+    lines.push(
+      '',
+      '### Checked without the GitHub API — versions from git tags, release dates unknown',
+      ...warnings.map(w => `- **${w.tool.name}**: ${w.warning}`)
+    )
+  }
   if (result.baselined.length > 0) {
     lines.push(
       '',

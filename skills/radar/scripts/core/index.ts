@@ -47,6 +47,7 @@ export type {
   UpdateInfo,
   UpToDateInfo,
   ErrorInfo,
+  WarningInfo,
   CheckResult,
   PendingSince,
   Digest,
@@ -63,11 +64,12 @@ export {
   getGitHubFileText,
   getLatestTagSha,
   setGitHubToken,
+  setGitTransport,
   getPyPIVersion,
   getNPMVersion,
   getNuGetVersion
 } from './api/index.ts'
-export type { FetchOptions } from './api/index.ts'
+export type { FetchOptions, GitTransport } from './api/index.ts'
 
 // Registry
 export {

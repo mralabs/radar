@@ -4,7 +4,7 @@
 
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { getGitHubReleasesSince, getGitHubCommitsSince, getLatestTagSha, getGitHubFileText, extractGitHubRepo, tagMatchesVersion } from '../skills/radar/scripts/core/api/github.ts'
+import { getGitHubVersion, getGitHubReleasesSince, getGitHubCommitsSince, getLatestTagSha, getGitHubFileText, extractGitHubRepo, tagMatchesVersion, pickLatestTag, setGitTransport, type GitTransport } from '../skills/radar/scripts/core/api/github.ts'
 
 const realFetch = globalThis.fetch
 
@@ -21,6 +21,7 @@ function stubReleasePages(pages: Array<Array<{ tag_name: string }>>): string[] {
 
 afterEach(() => {
   globalThis.fetch = realFetch
+  setGitTransport(null)
 })
 
 describe('extractGitHubRepo', () => {
@@ -274,5 +275,167 @@ describe('getGitHubFileText', () => {
       new Response('not found', { status: 404 })) as typeof fetch
 
     assert.strictEqual(await getGitHubFileText('o/r', 'action.yml', 'abc123'), null)
+  })
+})
+
+const refs = (...names: string[]): string =>
+  names.map((n, i) => `${String(i).padStart(40, '0')}\trefs/tags/${n}`).join('\n') + '\n'
+
+describe('pickLatestTag', () => {
+  it('picks the highest stable version, not the last line', () => {
+    const pick = pickLatestTag(refs('v1.9.0', 'v1.10.0', 'v1.2.0', '0.9.9'))
+    assert.deepStrictEqual(pick, { version: '1.10.0', tagCount: 4 })
+  })
+
+  it('ignores pre-releases while a stable tag exists — releases/latest never returns one', () => {
+    assert.strictEqual(pickLatestTag(refs('v2.0.0-rc.1', 'v1.4.0', 'v2.0.0-beta')).version, '1.4.0')
+  })
+
+  it('falls back to the newest pre-release when nothing stable is tagged', () => {
+    assert.strictEqual(pickLatestTag(refs('v0.1.0-alpha.2', 'v0.1.0-alpha.10')).version, '0.1.0-alpha.10')
+  })
+
+  it('does not guess among tags that are not plain versions', () => {
+    assert.deepStrictEqual(pickLatestTag(refs('pkg@1.2.3', 'nightly', '2026-01-01')), {
+      version: null,
+      tagCount: 3
+    })
+  })
+
+  it('reports an empty remote as zero tags', () => {
+    assert.deepStrictEqual(pickLatestTag(''), { version: null, tagCount: 0 })
+  })
+})
+
+describe('getGitHubVersion — git fallback', () => {
+  const BLOCKED = 'GitHub access to this repository is not enabled for this session'
+
+  function blockApi(): void {
+    globalThis.fetch = (async () => new Response(BLOCKED, { status: 403 })) as typeof fetch
+  }
+
+  function fakeGit(answers: { tags?: string | null; head?: string | null }): {
+    git: GitTransport
+    calls: string[]
+  } {
+    const calls: string[] = []
+    const git: GitTransport = {
+      async listRefs(repo, what) {
+        calls.push(`${what}:${repo}`)
+        return (what === 'tags' ? answers.tags : answers.head) ?? null
+      },
+      async readFirstFile() {
+        return null
+      }
+    }
+    return { git, calls }
+  }
+
+  it('reads the version from git tags when the API answers 403', async () => {
+    blockApi()
+    const { git, calls } = fakeGit({ tags: refs('v2.1.97', 'v2.1.98', 'v2.1.9') })
+    setGitTransport(git)
+
+    const result = await getGitHubVersion('anthropics/claude-code')
+
+    assert.deepStrictEqual(result, {
+      version: '2.1.98',
+      publishedAt: null,
+      error: null,
+      fallback: { source: 'git', apiError: `HTTP 403: ${BLOCKED}` }
+    })
+    assert.deepStrictEqual(calls, ['tags:anthropics/claude-code'])
+  })
+
+  it('quotes a multi-line API error body as one line', async () => {
+    globalThis.fetch = (async () =>
+      new Response('{\n  "message": "Bad credentials",\n  "status": "401"\n}', { status: 401 })) as typeof fetch
+    setGitTransport(fakeGit({ tags: refs('v1.0.0') }).git)
+
+    const result = await getGitHubVersion('o/r')
+
+    assert.strictEqual(result.fallback?.apiError, 'HTTP 401: { "message": "Bad credentials", "status": "401" }')
+  })
+
+  it('never touches git while the API answers', async () => {
+    globalThis.fetch = (async () =>
+      Response.json({ tag_name: 'v3.0.0', published_at: '2026-05-01T00:00:00Z' })) as typeof fetch
+    const { git, calls } = fakeGit({ tags: refs('v9.9.9') })
+    setGitTransport(git)
+
+    const result = await getGitHubVersion('o/r')
+
+    assert.deepStrictEqual(result, { version: '3.0.0', publishedAt: '2026-05-01T00:00:00Z', error: null })
+    assert.deepStrictEqual(calls, [])
+  })
+
+  it('reports the API error unchanged when no git transport is installed', async () => {
+    blockApi()
+
+    const result = await getGitHubVersion('o/r')
+
+    assert.deepStrictEqual(result, { version: null, publishedAt: null, error: `HTTP 403: ${BLOCKED}` })
+  })
+
+  it('falls back to commit-<sha> from HEAD when the repo has no tags', async () => {
+    blockApi()
+    const { git, calls } = fakeGit({ tags: '', head: `${'a1b2c3d4'.repeat(5)}\tHEAD\n` })
+    setGitTransport(git)
+
+    const result = await getGitHubVersion('o/r')
+
+    assert.strictEqual(result.version, 'commit-a1b2c3d')
+    assert.strictEqual(result.publishedAt, null)
+    assert.ok(result.fallback)
+    assert.deepStrictEqual(calls, ['tags:o/r', 'head:o/r'])
+  })
+
+  it('errors instead of guessing when tags exist but none is a plain version', async () => {
+    blockApi()
+    const { git, calls } = fakeGit({ tags: refs('pkg@1.2.3', 'pkg@1.3.0'), head: `${'a'.repeat(40)}\tHEAD\n` })
+    setGitTransport(git)
+
+    const result = await getGitHubVersion('o/r')
+
+    assert.strictEqual(result.version, null)
+    assert.match(result.error ?? '', /HTTP 403/)
+    assert.match(result.error ?? '', /2 tags on o\/r, none a plain X\.Y\.Z/)
+    // never reported as a commit pin: the API would have named a tag
+    assert.deepStrictEqual(calls, ['tags:o/r'])
+  })
+
+  it('keeps the API error when git cannot answer either', async () => {
+    blockApi()
+    const { git } = fakeGit({ tags: null })
+    setGitTransport(git)
+
+    const result = await getGitHubVersion('o/r')
+
+    assert.deepStrictEqual(result, { version: null, publishedAt: null, error: `HTTP 403: ${BLOCKED}` })
+  })
+
+  it('stops trying git for the run once neither the API nor git has network', async () => {
+    globalThis.fetch = (async () => {
+      throw new TypeError('fetch failed')
+    }) as typeof fetch
+    const { git, calls } = fakeGit({ tags: null })
+    setGitTransport(git)
+
+    await getGitHubVersion('o/one')
+    const second = await getGitHubVersion('o/two')
+
+    assert.deepStrictEqual(calls, ['tags:o/one'])
+    assert.strictEqual(second.error, 'fetch failed')
+  })
+
+  it('keeps trying git per repo when the API answered — one blocked repo says nothing about the next', async () => {
+    blockApi()
+    const { git, calls } = fakeGit({ tags: null })
+    setGitTransport(git)
+
+    await getGitHubVersion('o/one')
+    await getGitHubVersion('o/two')
+
+    assert.deepStrictEqual(calls, ['tags:o/one', 'tags:o/two'])
   })
 })

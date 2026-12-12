@@ -49,7 +49,7 @@ function payload(alerts: Alert[], pending = alerts.length > 0): string {
   const updates = pending ? [{ tool: { id: 't', name: 'T' }, lastVersion: '1.0.0', currentVersion: '2.0.0' }] : []
   const summary = pending ? '1 tool pending, oldest for 2 weeks' : 'Nothing pending'
   return JSON.stringify({
-    updates, upToDate: [], baselined: [], errors: [],
+    updates, upToDate: [], baselined: [], errors: [], warnings: [],
     digest: { summary, body: `**${summary}** (as of 2026-12-02)`, alerts }
   })
 }

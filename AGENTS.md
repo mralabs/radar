@@ -17,6 +17,7 @@ skills/radar/          the installable skill (the only dir a skill install ships
 │   │                  can explain a too-old runtime instead of crashing
 │   ├── radar.ts       thin CLI — command dispatch, printing, .radar/ paths
 │   ├── auth.ts        GitHub token resolution (env → gh CLI); outside core/
+│   ├── git.ts         git fallback for a refused GitHub API; outside core/
 │   └── core/          self-contained domain logic (no imports outside core/)
 │       └── api/       one adapter per source: github, npm, pypi, nuget
 └── templates/         registry seed + weekly GitHub Actions workflow
@@ -107,6 +108,18 @@ Two ways an eval lies green. Both have already happened here:
   subprocess-free and deterministic. `auth.ts` takes its gh runner as a
   defaulted parameter so `tests/auth.test.ts` can fake every branch without
   spawning anything.
+- **The GitHub API is asked first; git is only the fallback.** When an API
+  call fails, `getGitHubVersion` reads tags with `git ls-remote` and
+  `getChangelog` reads the changelog file without the API (raw host, then a
+  blobless clone), and failing that hands the releases page to the agent.
+  Every such result says so: `fallback` on the version, a `warning` on the
+  check and the changelog. A git-derived version may replace the recorded
+  one only when `fallbackAdvances` proves it the same or newer — otherwise
+  the record is kept and the tool is an error. git is best-effort like gh:
+  missing git or a timeout leaves the API error as the result. The spawn
+  lives in `git.ts`; core sees only the injected `GitTransport`, and with
+  none set (the default, and every test) behaves exactly as before
+  (`docs/decisions.md`).
 - **`radar.js` stays dumb on purpose.** It is the entry point, and its only job
   on an unsupported runtime is to explain the floor instead of dying inside the
   module loader. So it carries NO module syntax (no `import`/`export`, no

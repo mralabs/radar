@@ -23,6 +23,7 @@ import {
   getToolDetails,
   markAnalyzed,
   setGitHubToken,
+  setGitTransport,
   getGitHubRateLimit,
   getGitHubFileText,
   getLatestTagSha,
@@ -33,6 +34,7 @@ import {
 } from './core/index.ts'
 import type { ToolType } from './core/index.ts'
 import { resolveGitHubToken } from './auth.ts'
+import { createGitTransport } from './git.ts'
 
 // ─────────────────────────────────────────────────────────────
 // Paths — all data lives in the consuming repo's .radar/ dir
@@ -145,6 +147,11 @@ function getArg(args: string[], flag: string): string | null {
   return idx !== -1 && args[idx + 1] ? args[idx + 1] : null
 }
 
+/** Marks a result line whose version came from git tags, not the API */
+function viaGit(res: { fallback?: unknown }): string {
+  return res.fallback ? ` ${YELLOW}(via git — API unavailable)${NC}` : ''
+}
+
 async function cmdCheckUpdates(args: string[]): Promise<void> {
   const registry = loadRegistry(REGISTRY_PATH)
   const versions = loadVersions(VERSIONS_PATH)
@@ -180,11 +187,11 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
     // Checks run concurrently — one whole line per result, no partial writes
     onToolResult: (tool, res, hasUpdate, isNew) => {
       if (isNew) {
-        console.log(`  ${tool.name}... ${BLUE}NEW${NC} — tracking from ${res.version}`)
+        console.log(`  ${tool.name}... ${BLUE}NEW${NC} — tracking from ${res.version}${viaGit(res)}`)
       } else if (hasUpdate) {
-        console.log(`  ${tool.name}... ${YELLOW}UPDATE${NC} ${res.version}`)
+        console.log(`  ${tool.name}... ${YELLOW}UPDATE${NC} ${res.version}${viaGit(res)}`)
       } else if (res.version) {
-        console.log(`  ${tool.name}... ${GREEN}OK${NC} ${res.version}`)
+        console.log(`  ${tool.name}... ${GREEN}OK${NC} ${res.version}${viaGit(res)}`)
       } else {
         console.log(`  ${tool.name}... ${RED}ERROR${NC}${res.error ? ` ${res.error}` : ''}`)
       }
@@ -210,6 +217,12 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
   }
   if (result.errors.length > 0) {
     log(RED, `Errors: ${result.errors.length}`)
+  }
+  if (result.warnings.length > 0) {
+    log(YELLOW, `Checked without the GitHub API: ${result.warnings.length}`)
+    for (const w of result.warnings) {
+      console.log(`  • ${w.tool.name}: ${w.warning}`)
+    }
   }
   console.log('')
   await printSelfPinNotice()
@@ -663,6 +676,10 @@ async function main(): Promise<void> {
 
   // Resolve the GitHub token — env vars first, then the gh CLI
   initGitHubToken()
+
+  // When the GitHub API refuses (rate limit, a proxy that blocks it), tags
+  // and changelog files are read with git instead — see git.ts
+  setGitTransport(createGitTransport())
 
   const args = process.argv.slice(2)
   const command = args[0]

@@ -4,7 +4,7 @@
  * Fetch releases, tags, and commits from GitHub.
  */
 
-import { fetchJson, type FetchOptions } from './client.ts'
+import { fetchJson, fetchText, HttpError, type FetchOptions } from './client.ts'
 import type { VersionResult, GitHubRelease, GitHubTag, GitHubCommit } from '../types.ts'
 
 export const GITHUB_API = 'https://api.github.com'
@@ -32,8 +32,136 @@ export function getAuthOptions(): FetchOptions {
   }
 }
 
+// ─────────────────────────────────────────────────────────────
+// Git transport — the fallback for when api.github.com refuses
+// ─────────────────────────────────────────────────────────────
+
 /**
- * Get latest version from GitHub releases or tags
+ * What core needs from git, as an injected seam: core never spawns a
+ * process itself (see git.ts for the real one). Both methods answer null
+ * on ANY failure — git missing, timeout, repo not found, network down.
+ */
+export interface GitTransport {
+  /** Raw `git ls-remote` output: every tag ref, or the HEAD line */
+  listRefs(repo: string, what: 'tags' | 'head'): Promise<string | null>
+  /** The first of `paths` that exists at the default branch's HEAD */
+  readFirstFile(repo: string, paths: string[]): Promise<{ path: string; text: string } | null>
+}
+
+let gitTransport: GitTransport | null = null
+/** Set once git could not reach GitHub at all — stop paying its timeout per tool */
+let gitUnreachable = false
+
+/**
+ * Install (or with null, remove) the git fallback. Unset, a failed API
+ * call is simply a failed call — the default, and what tests get.
+ */
+export function setGitTransport(transport: GitTransport | null): void {
+  gitTransport = transport
+  gitUnreachable = false
+}
+
+/**
+ * An API failure as one short line, for the warnings that quote it. Error
+ * bodies arrive as pretty-printed JSON or a proxy's HTML page; quoted raw
+ * they bury the sentence they are part of.
+ */
+export function describeApiError(err: unknown): string {
+  const text = (err instanceof Error ? err.message : 'Unknown error').replace(/\s+/g, ' ').trim()
+  return text.length > 200 ? `${text.slice(0, 200)}…` : text
+}
+
+const STABLE_TAG = /^v?(\d+)\.(\d+)\.(\d+)$/
+const PRERELEASE_TAG = /^v?(\d+)\.(\d+)\.(\d+)-([0-9A-Za-z.-]+)$/
+
+export interface TagPick {
+  /** Newest version, `v` stripped — null when no tag is a plain semver */
+  version: string | null
+  /** How many tag refs the remote has at all */
+  tagCount: number
+}
+
+/**
+ * Pick the newest version out of `git ls-remote --tags --refs` output.
+ *
+ * Mirrors what the API path reports: stable `X.Y.Z` tags win, because
+ * `releases/latest` never returns a pre-release; pre-release tags are
+ * considered only when no stable tag exists. Anything else (`pkg@1.2.3`,
+ * dates, `nightly`) is not ordered here — guessing among those would
+ * report a version nobody released.
+ */
+export function pickLatestTag(lsRemoteOutput: string): TagPick {
+  const names = lsRemoteOutput
+    .split('\n')
+    .map(line => line.trim().split(/\s+/)[1] ?? '')
+    .filter(ref => ref.startsWith('refs/tags/'))
+    .map(ref => ref.slice('refs/tags/'.length))
+
+  const newest = (pattern: RegExp): string | null => {
+    const matches = names
+      .map(name => ({ name, m: name.match(pattern) }))
+      .filter((t): t is { name: string; m: RegExpMatchArray } => t.m !== null)
+    if (matches.length === 0) return null
+    matches.sort(
+      (a, b) =>
+        Number(b.m[1]) - Number(a.m[1]) ||
+        Number(b.m[2]) - Number(a.m[2]) ||
+        Number(b.m[3]) - Number(a.m[3]) ||
+        (b.m[4] ?? '').localeCompare(a.m[4] ?? '', 'en', { numeric: true })
+    )
+    return matches[0].name.replace(/^v/, '')
+  }
+
+  return { version: newest(STABLE_TAG) ?? newest(PRERELEASE_TAG), tagCount: names.length }
+}
+
+/**
+ * Version via git, for a repo whose API call just failed with `apiError`.
+ * Returns null when git is not available or could not answer either — the
+ * caller then reports the API error unchanged.
+ */
+async function getVersionViaGit(repo: string, apiError: unknown): Promise<VersionResult | null> {
+  if (!gitTransport || gitUnreachable) return null
+
+  const reason = describeApiError(apiError)
+  const fallback = { source: 'git' as const, apiError: reason }
+
+  const tags = await gitTransport.listRefs(repo, 'tags')
+  if (tags === null) {
+    // The API answered (403, 5xx) so the network is up: this repo is the
+    // problem. No answer from either side means no network — stop trying.
+    if (!(apiError instanceof HttpError)) gitUnreachable = true
+    return null
+  }
+
+  const { version, tagCount } = pickLatestTag(tags)
+  if (version) {
+    return { version, publishedAt: null, error: null, fallback }
+  }
+  if (tagCount > 0) {
+    return {
+      version: null,
+      publishedAt: null,
+      error:
+        `${reason} — and the git fallback found ${tagCount} tags on ${repo}, none a plain ` +
+        'X.Y.Z version, so it cannot tell which is the latest'
+    }
+  }
+
+  // No tags at all → same commit-<sha> form as the API's commit fallback
+  const head = await gitTransport.listRefs(repo, 'head')
+  const sha = head?.trim().split(/\s+/)[0] ?? ''
+  if (!/^[0-9a-f]{40,64}$/.test(sha)) return null
+  return { version: `commit-${sha.slice(0, 7)}`, publishedAt: null, error: null, fallback }
+}
+
+/**
+ * Get latest version from GitHub releases or tags.
+ *
+ * The API is always asked first: only it knows the release date and which
+ * tag the maintainers published as a release. When it fails and a git
+ * transport is installed, the tags are read with `git ls-remote` instead
+ * and the result is marked with `fallback` so callers can say so.
  */
 export async function getGitHubVersion(repo: string): Promise<VersionResult> {
   const options = getAuthOptions()
@@ -87,6 +215,9 @@ export async function getGitHubVersion(repo: string): Promise<VersionResult> {
 
     return { version: null, publishedAt: null, error: 'no releases, tags, or commits' }
   } catch (err) {
+    const viaGit = await getVersionViaGit(repo, err)
+    if (viaGit) return viaGit
+
     return {
       version: null,
       publishedAt: null,
@@ -193,6 +324,33 @@ export async function getGitHubFileText(
   } catch {
     return null
   }
+}
+
+export const GITHUB_RAW = 'https://raw.githubusercontent.com'
+
+/**
+ * Read a changelog file WITHOUT the API: raw.githubusercontent.com first
+ * (no rate limit, no process), then the git transport. For when the API
+ * refuses; the first path that exists wins. `via` names the channel so the
+ * caller can say where the text came from.
+ */
+export async function getRepoFileWithoutApi(
+  repo: string,
+  paths: string[]
+): Promise<{ path: string; text: string; via: 'raw' | 'git' } | null> {
+  for (const path of paths) {
+    try {
+      const text = await fetchText(`${GITHUB_RAW}/${repo}/HEAD/${path}`)
+      if (text) return { path, text, via: 'raw' }
+    } catch {
+      // Refused or unreachable for one path means the same for the rest
+      break
+    }
+  }
+
+  if (!gitTransport || gitUnreachable) return null
+  const file = await gitTransport.readFirstFile(repo, paths)
+  return file ? { ...file, via: 'git' } : null
 }
 
 /**

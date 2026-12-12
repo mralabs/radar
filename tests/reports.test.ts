@@ -4,7 +4,8 @@
 
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { checkUpdates, listTools, getChangelog, sliceChangelogSince } from '../skills/radar/scripts/core/reports.ts'
+import { checkUpdates, listTools, getChangelog, sliceChangelogSince, fallbackAdvances } from '../skills/radar/scripts/core/reports.ts'
+import { setGitTransport, type GitTransport } from '../skills/radar/scripts/core/api/github.ts'
 import { buildDigest } from '../skills/radar/scripts/core/digest.ts'
 import type { Registry, Versions, Tool, CheckResult, VersionResult } from '../skills/radar/scripts/core/types.ts'
 
@@ -602,7 +603,7 @@ describe('buildDigest', () => {
   const tool = (id: string): Tool => ({
     id, name: `Name ${id}`, category: 'official', type: 'github', source: 'x/y', url: null, status: 'active'
   })
-  const empty = (): CheckResult => ({ updates: [], upToDate: [], baselined: [], errors: [] })
+  const empty = (): CheckResult => ({ updates: [], upToDate: [], baselined: [], errors: [], warnings: [] })
 
   const mixed = (): CheckResult => ({
     ...empty(),
@@ -673,5 +674,214 @@ describe('buildDigest', () => {
     assert.ok(digest.body.startsWith('**Nothing pending**'))
     assert.ok(digest.body.includes('- **Name nv**: HTTP 404'))
     assert.deepStrictEqual(digest.alerts.map(a => a.key), ['error:nv'])
+  })
+})
+
+describe('fallbackAdvances', () => {
+  it('accepts the same version and a newer one under the same prefix', () => {
+    assert.strictEqual(fallbackAdvances('1.2.3', '1.2.3'), true)
+    assert.strictEqual(fallbackAdvances('1.2.3', '1.10.0'), true)
+    assert.strictEqual(fallbackAdvances('2.0.0-rc.1', '2.0.0'), true)
+    assert.strictEqual(fallbackAdvances('commit-abc1234', 'commit-def5678'), true)
+  })
+
+  it('refuses anything that is not provably newer', () => {
+    assert.strictEqual(fallbackAdvances('2.0.0', '1.9.0'), false)
+    assert.strictEqual(fallbackAdvances('2.0.0', '2.0.0-rc.1'), false)
+    // monorepo release on record, a bare tag or a commit pin seen by git
+    assert.strictEqual(fallbackAdvances('pkg@1.2.3', '1.4.0'), false)
+    assert.strictEqual(fallbackAdvances('1.2.3', 'commit-abc1234'), false)
+    assert.strictEqual(fallbackAdvances('commit-abc1234', '1.2.3'), false)
+    assert.strictEqual(fallbackAdvances('2026-01-01', '2026-02-01'), false)
+  })
+})
+
+describe('checkUpdates — version from the git fallback', () => {
+  const makeRegistry = (): Registry => ({
+    version: '1.0.0',
+    categories: { official: { name: 'Official' } },
+    tools: [
+      { id: 'tool-x', name: 'Tool X', category: 'official', type: 'github', source: 'x/y', url: null, status: 'active' }
+    ]
+  })
+
+  const viaGit = (version: string) => async (): Promise<VersionResult> => ({
+    version,
+    publishedAt: null,
+    error: null,
+    fallback: { source: 'git', apiError: 'HTTP 403: blocked' }
+  })
+
+  it('reports the update and says the version came from git', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: '1.0.0', lastAnalyzedVersion: '1.0.0' } }
+    }
+
+    const result = await checkUpdates(makeRegistry(), versions, {}, undefined, viaGit('1.1.0'))
+
+    assert.strictEqual(result.updates.length, 1)
+    assert.strictEqual(result.errors.length, 0)
+    assert.strictEqual(result.warnings.length, 1)
+    assert.match(result.warnings[0].warning, /1\.1\.0 read from git tags/)
+    assert.match(result.warnings[0].warning, /HTTP 403: blocked/)
+    assert.strictEqual(versions.tools['tool-x'].currentVersion, '1.1.0')
+  })
+
+  it('keeps the release date the API recorded when the version is unchanged', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: {
+        'tool-x': { currentVersion: '1.0.0', lastAnalyzedVersion: '1.0.0', latestReleaseDate: '2026-03-01T00:00:00Z' }
+      }
+    }
+
+    const result = await checkUpdates(makeRegistry(), versions, {}, undefined, viaGit('1.0.0'))
+
+    assert.strictEqual(result.upToDate.length, 1)
+    assert.strictEqual(versions.tools['tool-x'].latestReleaseDate, '2026-03-01T00:00:00Z')
+  })
+
+  it('keeps the recorded state and errors when git disagrees with it', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: {
+        'tool-x': { currentVersion: 'pkg@2.0.0', lastAnalyzedVersion: 'pkg@2.0.0', latestReleaseDate: '2026-03-01T00:00:00Z' }
+      }
+    }
+
+    const result = await checkUpdates(makeRegistry(), versions, {}, undefined, viaGit('1.4.0'))
+
+    assert.strictEqual(result.updates.length, 0)
+    assert.strictEqual(result.warnings.length, 0)
+    assert.strictEqual(result.errors.length, 1)
+    assert.match(result.errors[0].error, /git tags show 1\.4\.0.*recorded pkg@2\.0\.0.*state kept/)
+    assert.strictEqual(versions.tools['tool-x'].currentVersion, 'pkg@2.0.0')
+    assert.strictEqual(versions.tools['tool-x'].latestReleaseDate, '2026-03-01T00:00:00Z')
+    assert.strictEqual(versions.tools['tool-x'].history, undefined)
+  })
+
+  it('lists git-checked tools in the digest', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: '1.0.0', lastAnalyzedVersion: '1.0.0' } }
+    }
+    const result = await checkUpdates(makeRegistry(), versions, {}, undefined, viaGit('1.0.0'))
+
+    const digest = buildDigest(result, new Date('2026-06-01T00:00:00Z'))
+
+    assert.ok(digest.body.includes('### Checked without the GitHub API'))
+    assert.ok(digest.body.includes('- **Tool X**: version 1.0.0 read from git tags'))
+  })
+})
+
+describe('getChangelog — GitHub API refused', () => {
+  const realFetch = globalThis.fetch
+
+  afterEach(() => {
+    globalThis.fetch = realFetch
+    setGitTransport(null)
+  })
+
+  const registry: Registry = {
+    version: '1.0.0',
+    categories: { deps: { name: 'Deps' } },
+    tools: [
+      { id: 'lib', name: 'Lib', category: 'deps', type: 'github', source: 'o/r', url: null, status: 'active' }
+    ]
+  }
+
+  const versions: Versions = {
+    lastChecked: null,
+    tools: { lib: { currentVersion: '2.0.0', lastAnalyzedVersion: '1.0.0' } }
+  }
+
+  const CHANGELOG = '## 2.0.0\n- new stuff\n## 1.0.0\n- old stuff\n'
+
+  /** api.github.com answers 403; raw.githubusercontent.com answers per `raw` */
+  function blockApi(raw: (url: string) => Response): string[] {
+    const requested: string[] = []
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input)
+      requested.push(url)
+      if (url.startsWith('https://api.github.com/')) return new Response('blocked', { status: 403 })
+      return raw(url)
+    }) as typeof fetch
+    return requested
+  }
+
+  const gitWithFile = (file: { path: string; text: string } | null): GitTransport => ({
+    async listRefs() {
+      return null
+    },
+    async readFirstFile() {
+      return file
+    }
+  })
+
+  it('reads the changelog as a raw file and says release notes were not read', async () => {
+    const requested = blockApi(url =>
+      url.endsWith('/o/r/HEAD/CHANGELOG.md') ? new Response(CHANGELOG) : new Response('', { status: 404 })
+    )
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'changelog-file')
+    assert.strictEqual(result?.path, 'CHANGELOG.md')
+    assert.ok(result?.markdown?.includes('new stuff'))
+    assert.strictEqual(result?.markdown?.includes('old stuff'), false)
+    assert.match(result?.warning ?? '', /GitHub API unavailable \(HTTP 403: blocked\)/)
+    assert.match(result?.warning ?? '', /read as a raw file/)
+    assert.match(result?.warning ?? '', /release notes were NOT read/)
+    assert.ok(requested.includes('https://raw.githubusercontent.com/o/r/HEAD/CHANGELOG.md'))
+  })
+
+  it('reads the changelog with git when the raw host is blocked too', async () => {
+    const requested = blockApi(() => new Response('blocked', { status: 403 }))
+    setGitTransport(gitWithFile({ path: 'CHANGES.md', text: CHANGELOG }))
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'changelog-file')
+    assert.strictEqual(result?.path, 'CHANGES.md')
+    assert.match(result?.warning ?? '', /read with git/)
+    // one refusal from the raw host is enough — the second path is not tried
+    assert.strictEqual(requested.filter(u => u.startsWith('https://raw.')).length, 1)
+  })
+
+  it('hands the releases page and the range to the agent when nothing is readable', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    setGitTransport(gitWithFile(null))
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'web')
+    assert.strictEqual(result?.url, 'https://github.com/o/r/releases')
+    assert.strictEqual(result?.error, undefined)
+    assert.match(result?.warning ?? '', /Fetch https:\/\/github\.com\/o\/r\/releases yourself and analyze 1\.0\.0 → 2\.0\.0/)
+    assert.match(result?.warning ?? '', /does not mean nothing changed/)
+  })
+
+  it('hands over, naming the file, when the file shows nothing after the anchor', async () => {
+    blockApi(url =>
+      url.endsWith('/CHANGELOG.md') ? new Response('## 1.0.0\n- old stuff\n') : new Response('', { status: 404 })
+    )
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'web')
+    assert.match(result?.warning ?? '', /CHANGELOG\.md shows no section newer than 1\.0\.0/)
+  })
+
+  it('stays an error when there is no network at all — the agent could not fetch either', async () => {
+    globalThis.fetch = (async () => {
+      throw new TypeError('fetch failed')
+    }) as typeof fetch
+    setGitTransport(gitWithFile(null))
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'releases')
+    assert.strictEqual(result?.error, 'fetch failed')
   })
 })
