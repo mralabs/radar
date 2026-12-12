@@ -207,6 +207,60 @@ export function parseTaggedVersion(version: string): TaggedVersion | null {
   }
 }
 
+export interface VersionForm {
+  /** Everything before the trailing number group, taken literally */
+  head: string
+  /** The separator joining the trailing numbers, '' for a single number */
+  separator: string
+  /** The trailing numbers as digit strings, most significant first */
+  numbers: string[]
+}
+
+/**
+ * Split a release id into a literal head and its trailing number group:
+ * `release/2026-12-09` → head `release/`, numbers 2026, 12, 09.
+ *
+ * Only the TRAILING group counts, joined by one and the same separator.
+ * Digits further left belong to the name — `x64-v1.5.0` and `x86-v1.5.0`
+ * are different products, not two points on one line — so they stay in
+ * the head. Null when the id cannot be ordered this way: no trailing
+ * number, a commit pin (a hash is not a counter), or a date written
+ * least-significant-first (`11-30-2026`), whose numbers do not sort.
+ */
+export function versionForm(version: string): VersionForm | null {
+  if (version.startsWith('commit-')) return null
+  const match = version.match(/(\d+)(?:([._/-])(\d+(?:\2\d+)*))?$/)
+  if (!match) return null
+
+  const separator = match[2] ?? ''
+  const numbers = separator ? [match[1], ...match[3].split(separator)] : [match[1]]
+  const last = numbers[numbers.length - 1]
+  const yearLast =
+    numbers.length === 3 && last.length === 4 && numbers.slice(0, 2).every(n => Number(n) <= 31)
+  if (yearLast) return null
+
+  return { head: version.slice(0, match.index), separator, numbers }
+}
+
+/** Same line of releases: same head, same separator, same count of numbers */
+export function sameForm(a: VersionForm, b: VersionForm): boolean {
+  return a.head === b.head && a.separator === b.separator && a.numbers.length === b.numbers.length
+}
+
+/**
+ * Order two ids of the same form: positive when `b` is the later one.
+ * Compares digit strings, not Numbers — a timestamp tag can be longer than
+ * a double holds exactly.
+ */
+export function compareForms(a: VersionForm, b: VersionForm): number {
+  for (let i = 0; i < a.numbers.length; i++) {
+    const [x, y] = [a.numbers[i].replace(/^0+(?=\d)/, ''), b.numbers[i].replace(/^0+(?=\d)/, '')]
+    if (x.length !== y.length) return y.length - x.length
+    if (x !== y) return y > x ? 1 : -1
+  }
+  return 0
+}
+
 /**
  * Size of the change from the analyzed anchor to the current version.
  *

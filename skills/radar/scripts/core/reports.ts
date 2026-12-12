@@ -25,7 +25,7 @@ import type {
   GitHubRelease,
   GitHubCommit
 } from './types.ts'
-import { appendVersionHistory, getVersionChangeType, classifyChange, getPendingSince, parseTaggedVersion } from './history.ts'
+import { appendVersionHistory, getVersionChangeType, classifyChange, getPendingSince, parseTaggedVersion, versionForm, sameForm, compareForms } from './history.ts'
 
 // ─────────────────────────────────────────────────────────────
 // Constants
@@ -90,7 +90,7 @@ function misplacedPatternError(tool: Tool, dropped: boolean): string | undefined
 /**
  * Fetch version for a tool based on its type
  */
-async function fetchVersion(tool: Tool): Promise<VersionResult> {
+async function fetchVersion(tool: Tool, recorded: string | null = null): Promise<VersionResult> {
   const pkg = getPackageName(tool)
 
   switch (tool.type) {
@@ -98,7 +98,7 @@ async function fetchVersion(tool: Tool): Promise<VersionResult> {
       // github tools may declare { repo } instead of { package }
       const repo =
         typeof tool.source === 'object' ? tool.source.repo ?? pkg : pkg
-      return repo ? getGitHubVersion(repo) : { version: null, publishedAt: null, error: 'no source' }
+      return repo ? getGitHubVersion(repo, recorded) : { version: null, publishedAt: null, error: 'no source' }
     }
 
     case 'pypi':
@@ -138,8 +138,9 @@ export interface CheckUpdatesCallbacks {
  * May a git-fallback version replace the recorded one?
  *
  * Only when it is provably the same or newer: equal, a newer dotted
- * version under the same prefix, or commit pin → commit pin (HEAD is what
- * the API's commit fallback reports too). Everything else — `pkg@1.2.3`
+ * version under the same prefix, the same non-dotted form with higher
+ * numbers, or commit pin → commit pin (HEAD is what the API's commit
+ * fallback reports too). Everything else — `pkg@1.2.3`
  * recorded but a bare tag or a commit seen, a lower version — means git
  * and the API disagree about what "latest" is, and the API's answer on
  * record is the better one.
@@ -152,7 +153,13 @@ export function fallbackAdvances(recorded: string, seen: string): boolean {
 
   const from = parseTaggedVersion(recorded)
   const to = parseTaggedVersion(seen)
-  if (!from || !to || from.prefix !== to.prefix) return false
+  if (!from || !to) {
+    // Not dotted versions (`release/2026-12-09`): the same form with higher
+    // numbers is the one other thing that is provably newer
+    const [was, now] = [versionForm(recorded), versionForm(seen)]
+    return was !== null && now !== null && sameForm(was, now) && compareForms(was, now) > 0
+  }
+  if (from.prefix !== to.prefix) return false
 
   const core =
     to.major - from.major || to.minor - from.minor || to.patch - from.patch
@@ -163,8 +170,11 @@ export function fallbackAdvances(recorded: string, seen: string): boolean {
   return to.prerelease.localeCompare(from.prerelease, 'en', { numeric: true }) > 0
 }
 
-/** Injectable for tests — production callers use the default fetchVersion */
-export type VersionFetcher = (tool: Tool) => Promise<VersionResult>
+/**
+ * Injectable for tests — production callers use the default fetchVersion.
+ * `recorded` is the version on record, for sources that need to know its form.
+ */
+export type VersionFetcher = (tool: Tool, recorded: string | null) => Promise<VersionResult>
 
 /**
  * Check for updates across tracked tools
@@ -205,7 +215,7 @@ export async function checkUpdates(
     callbacks?.onToolStart?.(tool)
 
     try {
-      const result = await fetcher(tool)
+      const result = await fetcher(tool, versions.tools[tool.id]?.currentVersion ?? null)
       const { error: apiError } = result
       let { version: currentVersion, publishedAt } = result
 

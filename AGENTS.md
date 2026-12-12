@@ -109,7 +109,9 @@ Two ways an eval lies green. Both have already happened here:
   defaulted parameter so `tests/auth.test.ts` can fake every branch without
   spawning anything.
 - **The GitHub API is asked first; git is only the fallback.** When an API
-  call fails, `getGitHubVersion` reads tags with `git ls-remote` and
+  call fails, `getGitHubVersion` reads tags with `git ls-remote` (the line
+  of the recorded version — same prefix or literal head — else plain
+  `X.Y.Z`, or a lone tag) and
   `getChangelog` reads the changelog file without the API (raw host, then a
   blobless clone), and failing that hands the releases page to the agent.
   Every such result says so: `fallback` on the version, a `warning` on the

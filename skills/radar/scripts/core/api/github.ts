@@ -6,6 +6,7 @@
 
 import { fetchJson, fetchText, HttpError, type FetchOptions } from './client.ts'
 import type { VersionResult, GitHubRelease, GitHubTag, GitHubCommit } from '../types.ts'
+import { versionForm, sameForm, compareForms, parseTaggedVersion, type VersionForm } from '../history.ts'
 
 export const GITHUB_API = 'https://api.github.com'
 
@@ -82,7 +83,7 @@ const STABLE_TAG = /^v?(\d+)\.(\d+)\.(\d+)$/
 const PRERELEASE_TAG = /^v?(\d+)\.(\d+)\.(\d+)-([0-9A-Za-z.-]+)$/
 
 export interface TagPick {
-  /** Newest version, `v` stripped — null when no tag is a plain semver */
+  /** Newest version, leading `v` stripped — null when the tags cannot be ordered */
   version: string | null
   /** How many tag refs the remote has at all */
   tagCount: number
@@ -91,18 +92,70 @@ export interface TagPick {
 /**
  * Pick the newest version out of `git ls-remote --tags --refs` output.
  *
- * Mirrors what the API path reports: stable `X.Y.Z` tags win, because
- * `releases/latest` never returns a pre-release; pre-release tags are
- * considered only when no stable tag exists. Anything else (`pkg@1.2.3`,
- * dates, `nightly`) is not ordered here — guessing among those would
- * report a version nobody released.
+ * A tag list has no order and no notion of "released", so this only ever
+ * answers when the form of the version is known:
+ *
+ * - `recorded` given (what the API reported for this repo before): the
+ *   tags of that same line. A dotted version → every tag under its prefix
+ *   (`desktop-v2.0.16` → `desktop-v…`, never `cli-v…`); anything else →
+ *   the same literal head and kind of trailing numbers
+ *   (`release/2026-12-09` → `release/N-N-N`). A repo that tags several
+ *   products, pre-releases or dates keeps answering for the one line
+ *   being tracked.
+ * - otherwise, or when no tag has that form: stable `X.Y.Z` tags, because
+ *   `releases/latest` never returns a pre-release; pre-release tags only
+ *   when nothing stable exists.
+ * - a single tag is the latest tag whatever it is called.
+ *
+ * Anything else is not ordered — guessing among unknown forms would report
+ * a version nobody released.
  */
-export function pickLatestTag(lsRemoteOutput: string): TagPick {
+export function pickLatestTag(lsRemoteOutput: string, recorded: string | null = null): TagPick {
   const names = lsRemoteOutput
     .split('\n')
     .map(line => line.trim().split(/\s+/)[1] ?? '')
     .filter(ref => ref.startsWith('refs/tags/'))
     .map(ref => ref.slice('refs/tags/'.length))
+  // The API path reports tag names with a leading `v` stripped; same here
+  const versions = names.map(name => name.replace(/^v/, ''))
+  const tagCount = names.length
+
+  const tracked = recorded ? parseTaggedVersion(recorded) : null
+  if (tracked) {
+    // A dotted version on record: its line is every tag under the same
+    // prefix — X.Y and X.Y.Z alike. A recorded pre-release continues with
+    // later pre-releases AND the stable release; a stable one only with
+    // stable releases, as releases/latest would.
+    const line = versions
+      .map(v => ({ v, p: parseTaggedVersion(v) }))
+      .filter((t): t is { v: string; p: NonNullable<typeof tracked> } => t.p?.prefix === tracked.prefix)
+      .filter(t => tracked.prerelease !== null || t.p.prerelease === null)
+    if (line.length > 0) {
+      line.sort(
+        (a, b) =>
+          b.p.major - a.p.major ||
+          b.p.minor - a.p.minor ||
+          b.p.patch - a.p.patch ||
+          // same core: stable first, then the later pre-release
+          Number(a.p.prerelease !== null) - Number(b.p.prerelease !== null) ||
+          (b.p.prerelease ?? '').localeCompare(a.p.prerelease ?? '', 'en', { numeric: true })
+      )
+      return { version: line[0].v, tagCount }
+    }
+  } else if (recorded) {
+    // Not dotted (`release/2026-12-09`, `x64-v1.5.0`): same literal head,
+    // same kind of trailing numbers
+    const form = versionForm(recorded)
+    if (form) {
+      const line = versions
+        .map(v => ({ v, f: versionForm(v) }))
+        .filter((t): t is { v: string; f: VersionForm } => t.f !== null && sameForm(form, t.f))
+      if (line.length > 0) {
+        line.sort((a, b) => compareForms(a.f, b.f))
+        return { version: line[0].v, tagCount }
+      }
+    }
+  }
 
   const newest = (pattern: RegExp): string | null => {
     const matches = names
@@ -119,7 +172,9 @@ export function pickLatestTag(lsRemoteOutput: string): TagPick {
     return matches[0].name.replace(/^v/, '')
   }
 
-  return { version: newest(STABLE_TAG) ?? newest(PRERELEASE_TAG), tagCount: names.length }
+  const plain = newest(STABLE_TAG) ?? newest(PRERELEASE_TAG)
+  if (plain) return { version: plain, tagCount }
+  return { version: tagCount === 1 ? versions[0] || null : null, tagCount }
 }
 
 /**
@@ -127,7 +182,11 @@ export function pickLatestTag(lsRemoteOutput: string): TagPick {
  * Returns null when git is not available or could not answer either — the
  * caller then reports the API error unchanged.
  */
-async function getVersionViaGit(repo: string, apiError: unknown): Promise<VersionResult | null> {
+async function getVersionViaGit(
+  repo: string,
+  apiError: unknown,
+  recorded: string | null
+): Promise<VersionResult | null> {
   if (!gitTransport || gitUnreachable) return null
 
   const reason = describeApiError(apiError)
@@ -146,7 +205,7 @@ async function getVersionViaGit(repo: string, apiError: unknown): Promise<Versio
   }
   gitHasAnswered = true
 
-  const { version, tagCount } = pickLatestTag(tags)
+  const { version, tagCount } = pickLatestTag(tags, recorded)
   if (version) {
     return { version, publishedAt: null, error: null, fallback }
   }
@@ -155,8 +214,11 @@ async function getVersionViaGit(repo: string, apiError: unknown): Promise<Versio
       version: null,
       publishedAt: null,
       error:
-        `${reason} — and the git fallback found ${tagCount} tags on ${repo}, none a plain ` +
-        'X.Y.Z version, so it cannot tell which is the latest'
+        `${reason} — and the git fallback found ${tagCount} tags on ${repo}, none ` +
+        (recorded && (parseTaggedVersion(recorded) || versionForm(recorded))
+          ? `in the form of the recorded ${recorded} or `
+          : '') +
+        'a plain X.Y.Z version, so it cannot tell which is the latest'
     }
   }
 
@@ -174,8 +236,13 @@ async function getVersionViaGit(repo: string, apiError: unknown): Promise<Versio
  * tag the maintainers published as a release. When it fails and a git
  * transport is installed, the tags are read with `git ls-remote` instead
  * and the result is marked with `fallback` so callers can say so.
+ * `recorded` is the version on record for this repo, if any: it tells the
+ * fallback which form of tag to look for. The API path never reads it.
  */
-export async function getGitHubVersion(repo: string): Promise<VersionResult> {
+export async function getGitHubVersion(
+  repo: string,
+  recorded: string | null = null
+): Promise<VersionResult> {
   const options = getAuthOptions()
 
   try {
@@ -227,7 +294,7 @@ export async function getGitHubVersion(repo: string): Promise<VersionResult> {
 
     return { version: null, publishedAt: null, error: 'no releases, tags, or commits' }
   } catch (err) {
-    const viaGit = await getVersionViaGit(repo, err)
+    const viaGit = await getVersionViaGit(repo, err, recorded)
     if (viaGit) return viaGit
 
     return {

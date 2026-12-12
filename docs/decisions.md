@@ -62,7 +62,27 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   all. It also needs a `git` binary, which the API path never did. So the
   order is fixed: API, and git only when the API call failed.
   The fallback picks the highest stable `X.Y.Z` tag, because
-  `releases/latest` never returns a pre-release. The two can still disagree
+  `releases/latest` never returns a pre-release. That alone left 8 of 37
+  GitHub tools unchecked on the first real cloud run (2026-12-12): repos
+  that tag several products (`desktop-v2.0.16`, `rust-v0.175.0`,
+  `schema-v1.36.1`) or dates (`release/2026-12-09`) have no plain tag to
+  pick. Locally this never showed, because the API names the latest
+  release whatever it is called. So the version on record is passed down as
+  the line to follow. A dotted record follows every tag under its prefix
+  (`X.Y` and `X.Y.Z` alike; a recorded pre-release goes on to later
+  pre-releases and the stable release, a stable record only to stable
+  ones). Any other record is split into a literal head and its trailing
+  numbers, and only tags with that same head and the same kind of numbers
+  are ordered. The head is literal on purpose: the first draft blanked every
+  digit, and the review showed `x64-v1.5.0` then "advancing" to
+  `x86-v1.0.0` — written to `versions.json` and held against the API's
+  right answer, because 86 > 64 forever. Dates written month-first are
+  refused, since their numbers do not sort. A repo with exactly one tag
+  answers with it. A tag list alone cannot say which product line a repo's
+  "latest" belongs to, so a tool with no record and several unordered tags
+  stays an error until one API-capable run has recorded it. Known limit: a
+  record like `v0.51.0rc2` or `3.5a` only follows its own form, so the
+  stable `v0.51.0` is not seen from git — the next API run corrects it. The two can still disagree
   (a tag pushed before its release, monorepo tags like `pkg@1.2.3`, a
   backport published after a newer major), and a run that alternates between
   an API-capable machine and a blocked one would then report the same

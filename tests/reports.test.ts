@@ -683,6 +683,12 @@ describe('fallbackAdvances', () => {
     assert.strictEqual(fallbackAdvances('1.2.3', '1.10.0'), true)
     assert.strictEqual(fallbackAdvances('2.0.0-rc.1', '2.0.0'), true)
     assert.strictEqual(fallbackAdvances('commit-abc1234', 'commit-def5678'), true)
+    // prefixed and non-dotted forms, as long as the form is the same
+    assert.strictEqual(fallbackAdvances('desktop-v2.0.16', 'desktop-v2.0.17'), true)
+    assert.strictEqual(fallbackAdvances('20261209.1', '20261211.139'), true)
+    assert.strictEqual(fallbackAdvances('release/2026-12-09', 'release/2026-12-12'), true)
+    assert.strictEqual(fallbackAdvances('x64-v1.5.0', 'x64-v1.6.0'), true)
+    assert.strictEqual(fallbackAdvances('2026-01-01', '2026-02-01'), true)
   })
 
   it('refuses anything that is not provably newer', () => {
@@ -692,7 +698,17 @@ describe('fallbackAdvances', () => {
     assert.strictEqual(fallbackAdvances('pkg@1.2.3', '1.4.0'), false)
     assert.strictEqual(fallbackAdvances('1.2.3', 'commit-abc1234'), false)
     assert.strictEqual(fallbackAdvances('commit-abc1234', '1.2.3'), false)
-    assert.strictEqual(fallbackAdvances('2026-01-01', '2026-02-01'), false)
+    assert.strictEqual(fallbackAdvances('release/2026-12-12', 'release/2026-12-09'), false)
+    assert.strictEqual(fallbackAdvances('release/2026-12-09', 'nightly/2026-12-12'), false)
+    assert.strictEqual(fallbackAdvances('before-image', 'after-image'), false)
+    // a number inside the family name is not a version number
+    assert.strictEqual(fallbackAdvances('x64-v1.5.0', 'x86-v1.0.0'), false)
+    assert.strictEqual(fallbackAdvances('x64-v1.6.0', 'x86-v1.0.0'), false)
+    assert.strictEqual(fallbackAdvances('qt5-2.1.0', 'qt6-0.9.0'), false)
+    assert.strictEqual(fallbackAdvances('sdk-v1/1.9.0', 'sdk-v2/0.1.0'), false)
+    // month-first dates do not sort by their numbers
+    assert.strictEqual(fallbackAdvances('release-11-30-2026', 'release-12-25-2025'), false)
+    assert.strictEqual(fallbackAdvances('11-30-2026', '12-09-2026'), false)
   })
 })
 
@@ -867,6 +883,23 @@ describe('checkUpdates — version from the git fallback', () => {
     assert.deepStrictEqual(data.history?.map(h => h.version), ['pkg@2.0.0'])
     assert.strictEqual(result.updates.length, 0)
     assert.match(result.warnings[0].warning, /not comparable — record replaced, tracking re-anchored/)
+  })
+
+  it('hands the fetcher the version on record, null on first sight', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: 'desktop-v2.0.16', lastAnalyzedVersion: 'desktop-v2.0.16' } }
+    }
+    const seen: Array<string | null> = []
+    const fetcher = async (_tool: Tool, recorded: string | null): Promise<VersionResult> => {
+      seen.push(recorded)
+      return { version: 'desktop-v2.0.16', publishedAt: null, error: null }
+    }
+
+    await checkUpdates(makeRegistry(), versions, {}, undefined, fetcher)
+    await checkUpdates(makeRegistry(), { lastChecked: null, tools: {} }, {}, undefined, fetcher)
+
+    assert.deepStrictEqual(seen, ['desktop-v2.0.16', null])
   })
 
   it('lists git-checked tools in the digest', async () => {

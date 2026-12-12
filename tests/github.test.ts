@@ -307,6 +307,94 @@ describe('pickLatestTag', () => {
   })
 })
 
+describe('pickLatestTag — with the recorded version as the form to look for', () => {
+  it('follows a product prefix in a repo that tags several products', () => {
+    const tags = refs('desktop-v2.0.16', 'desktop-v2.0.17', 'cli-v9.0.0', 'ynab@1.0.2', 'desktop-v2.0.9')
+    assert.strictEqual(pickLatestTag(tags, 'desktop-v2.0.16').version, 'desktop-v2.0.17')
+  })
+
+  it('skips pre-releases and malformed tags that only resemble the form', () => {
+    const tags = refs(
+      'rust-v0.175.0', 'rust-v0.177.3', 'rust-v0.178.0-alpha.4', 'rust-vrust-v0.200.0-alpha.1',
+      'rust-v.0.300.0', 'sculptor-v0.51.0rc2'
+    )
+    assert.strictEqual(pickLatestTag(tags, 'rust-v0.175.0').version, 'rust-v0.177.3')
+  })
+
+  it('keeps a schema line apart from plain tags with higher-looking numbers', () => {
+    const tags = refs('v1.9.1', 'schema-v1.36.1', 'schema-v1.37.0', 'schema-v1.38.0-alpha.1')
+    assert.strictEqual(pickLatestTag(tags, 'schema-v1.36.1').version, 'schema-v1.37.0')
+  })
+
+  it('orders two-part and date-style forms by their numbers', () => {
+    assert.strictEqual(
+      pickLatestTag(refs('v20261211.139', 'v20261211.13', 'android-v20261212.1'), '20261209.1').version,
+      '20261211.139'
+    )
+    assert.strictEqual(
+      pickLatestTag(refs('release/2026-12-09', 'release/2026-12-12', 'voxl/0.4.1'), 'release/2026-12-09').version,
+      'release/2026-12-12'
+    )
+  })
+
+  it('lets a recorded pre-release move on to the stable release', () => {
+    const tags = refs('v1.0.0-beta.2', 'v1.0.0-beta.10', 'v1.0.0', 'v0.9.0')
+    assert.strictEqual(pickLatestTag(tags, '1.0.0-beta.2').version, '1.0.0')
+    assert.strictEqual(pickLatestTag(refs('v1.0.0-beta.2', 'v1.0.0-beta.10'), '1.0.0-beta.2').version, '1.0.0-beta.10')
+  })
+
+  it('never crosses into another family whose NAME carries the different number', () => {
+    const cases: Array<[string, string[], string]> = [
+      ['x64-v1.5.0', ['x86-v1.0.0', 'x64-v1.5.0', 'x64-v1.6.0'], 'x64-v1.6.0'],
+      ['win32-v1.5.0', ['win64-v1.4.0', 'win32-v1.5.0', 'win32-v1.6.0'], 'win32-v1.6.0'],
+      ['python2-v1.0.0', ['python2-v1.0.0', 'python2-v1.0.1', 'python3-v0.1.0'], 'python2-v1.0.1'],
+      ['qt5-2.1.0', ['qt5-2.1.0', 'qt5-2.2.0', 'qt6-0.9.0'], 'qt5-2.2.0'],
+      ['sdk-v1/1.9.0', ['sdk-v1/1.9.0', 'sdk-v1/1.9.1', 'sdk-v2/0.1.0'], 'sdk-v1/1.9.1']
+    ]
+    for (const [recorded, tags, expected] of cases) {
+      assert.strictEqual(pickLatestTag(refs(...tags), recorded).version, expected, recorded)
+    }
+  })
+
+  it('sees X.Y.Z tags from an X.Y record and the other way round', () => {
+    assert.strictEqual(pickLatestTag(refs('5.0', '5.0.1', '5.1', '5.1.1', '5.1.2'), '5.1').version, '5.1.2')
+    assert.strictEqual(pickLatestTag(refs('5.1', '5.1.2', '5.2', '5.2.1'), '5.1').version, '5.2.1')
+    assert.strictEqual(pickLatestTag(refs('v2.0', 'v2.0.1', 'v2.0.2'), '2.0').version, '2.0.2')
+    assert.strictEqual(pickLatestTag(refs('jq-1.5', 'jq-1.7', 'jq-1.7.1', 'jq-1.8.1'), 'jq-1.7').version, 'jq-1.8.1')
+    assert.strictEqual(pickLatestTag(refs('v25.0.1', 'v25.1'), '25.0.1').version, '25.1')
+  })
+
+  it('does not order dates written month-first — their numbers do not sort', () => {
+    const tags = refs('release-12-25-2025', 'release-11-30-2026', 'release-12-09-2026')
+    assert.strictEqual(pickLatestTag(tags, 'release-11-30-2026').version, null)
+  })
+
+  it('compares long numbers as digits, not as doubles', () => {
+    const tags = refs('b-9007199254740993', 'b-9007199254740992')
+    assert.strictEqual(pickLatestTag(tags, 'b-9007199254740992').version, 'b-9007199254740993')
+  })
+
+  it('returns null, not an empty string, for a lone tag named v', () => {
+    assert.strictEqual(pickLatestTag(refs('v')).version, null)
+  })
+
+  it('falls back to plain versions when no tag has the recorded form', () => {
+    assert.strictEqual(pickLatestTag(refs('v1.2.0', 'v1.3.0'), 'pkg@1.0.0').version, '1.3.0')
+  })
+
+  it('ignores a commit pin or a wordy name as a form', () => {
+    assert.strictEqual(pickLatestTag(refs('v1.2.0', 'v1.3.0'), 'commit-abc1234').version, '1.3.0')
+    assert.deepStrictEqual(pickLatestTag(refs('alpha', 'beta'), 'before-image'), { version: null, tagCount: 2 })
+  })
+
+  it('takes a single tag as the latest whatever it is called', () => {
+    assert.deepStrictEqual(pickLatestTag(refs('before-image'), 'before-image'), {
+      version: 'before-image',
+      tagCount: 1
+    })
+  })
+})
+
 describe('getGitHubVersion — git fallback', () => {
   const BLOCKED = 'GitHub access to this repository is not enabled for this session'
 
@@ -402,6 +490,18 @@ describe('getGitHubVersion — git fallback', () => {
     assert.match(result.error ?? '', /2 tags on o\/r, none a plain X\.Y\.Z/)
     // never reported as a commit pin: the API would have named a tag
     assert.deepStrictEqual(calls, ['tags:o/r'])
+  })
+
+  it('passes the recorded version on, so a prefixed line is found', async () => {
+    blockApi()
+    setGitTransport(fakeGit({ tags: refs('rust-v0.175.0', 'rust-v0.177.3', 'rust-v0.178.0-alpha.1') }).git)
+
+    const blind = await getGitHubVersion('openai/codex')
+    const guided = await getGitHubVersion('openai/codex', 'rust-v0.175.0')
+
+    assert.strictEqual(blind.version, null)
+    assert.match(blind.error ?? '', /none a plain X\.Y\.Z/)
+    assert.strictEqual(guided.version, 'rust-v0.177.3')
   })
 
   it('keeps the API error when git cannot answer either', async () => {
