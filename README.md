@@ -105,8 +105,16 @@ reviewed commit SHA (same supply-chain policy as the rest of the workflow).
 .radar/
 ├── registry.json   # tracked tools: categories, features, curated notes
 ├── versions.json   # last-known versions + history
-└── config.json     # taskSink — where 🔥/💡 findings get filed (never a token: this file is git-tracked)
+├── config.json     # taskSink — where 🔥/💡 findings get filed (never a token: this file is git-tracked)
+└── report.md       # optional — the last run's full report, overwritten each time
 ```
+
+The report normally goes to the chat. Ask for it in a file, or set
+`"report": "file"` in `config.json`, and each run that analyzes something
+also writes `.radar/report.md` — one file, overwritten, so the repo does
+not collect a report per week. Unattended runs (a scheduled or cloud
+session nobody is reading) write it always: it is how the findings reach
+you, or the next agent, once the run's PR is merged.
 
 To lift the anonymous 60 req/h GitHub API limit, set `GITHUB_TOKEN` (or
 `GH_TOKEN`). With neither set, radar falls back to `gh auth token`, so a

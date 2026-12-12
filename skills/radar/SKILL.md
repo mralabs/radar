@@ -97,6 +97,10 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
    radar release. Relay it and offer `init --workflow --force` — but the
    old pin keeps working, so never run it unasked, and drop the subject
    if the user passes.
+   Nothing to update but `.radar/report.md` exists? An earlier run (often
+   an unattended one) left its findings there. Say so, give the verdict
+   lines, and go to step 4 with those items — they may never have been
+   filed.
 2. For each tool WITH an update: `radar.js changelog <id>`. For `web`
    tools it hands back the page URL and the range instead of the notes —
    radar machine-checks only the version string there. WebFetch the page
@@ -143,6 +147,40 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
 
 Report format: lead with the one-line verdict per tool, details after.
 No boilerplate — a tool with nothing relevant gets one ✅ line.
+
+## The report file: `.radar/report.md`
+
+Normally your reply IS the report and no file is written — a run should
+not leave a diff nobody asked for. Write the report to `.radar/report.md`
+as well when any of these holds:
+
+- `.radar/config.json` has `"report": "file"`;
+- the user asks for the report in a file (a standing wish — "from now on"
+  — is recorded as `"report": "file"`, silently, like `taskSink`);
+- nobody will read your reply: the run's instructions say it is scheduled
+  or unattended, or tell you to commit or open a PR with the results.
+
+Rules for the file:
+
+- **One file, overwritten.** It holds this run's whole report — no dated
+  copies, no appending; git history keeps the earlier ones.
+- **Only when this run analyzed something.** With no tool analyzed, leave
+  an existing file alone: it may hold findings nobody has acted on yet.
+- **Written for a reader without this conversation** — a person, or
+  another agent picking the work up elsewhere. Start with the date and
+  one line saying what 🔥 / 💡 / ✅ mean. Per tool: the range (`1.8.10 →
+  1.9.0`), the verdict, each item with the project fact it is grounded in
+  and its next step, and what you actually read (release notes, a
+  changelog file, a page you fetched). Copy every `⚠` line from the CLI
+  verbatim. End with a **Not analyzed** section — every tool with an
+  update you could not cover and why (check error, unreadable changelog)
+  — and one line saying whether anything was filed, and where.
+- **Unattended, nobody can say yes.** Step 4 files nothing; the report
+  says so, and the items wait there. In step 5, `mark-analyzed` only the
+  tools whose analysis is in the written file — a tool marked without a
+  written report is a finding lost.
+- When the run commits, the file goes in with the rest of `.radar/`, and
+  the commit or PR text points at it instead of repeating it.
 
 ## Other commands
 

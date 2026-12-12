@@ -86,6 +86,23 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   hand-off `web` tools get. `releases.atom` was considered and rejected: its
   bodies are HTML, and radar does not scrape release notes.
 
+## The report file
+
+  Decided 2026-12-12. An unattended run (a cloud routine that ends in a PR)
+  produces the recommendations in a chat nobody reads, and a PR description
+  caps at 65,536 characters, so the report needs a file. It is ONE file,
+  `.radar/report.md`, overwritten per run: dated files would add ~52 a year
+  to every consuming repo, and git already keeps the history — the same
+  reasoning as the single rolling digest issue. It is not written on an
+  ordinary interactive run, where the reply is the report. The CLI's own
+  output is deliberately not saved: it can be regenerated from the committed
+  `versions.json`, and locally (API reachable) it regenerates better than a
+  blocked cloud session produced it. Only the analysis cannot be re-made.
+  An unattended run marks a tool analyzed only if its analysis is in the
+  written file; otherwise the next run would show it up to date and the
+  findings would exist nowhere. The file is the agent's work, so the rules
+  live in SKILL.md and are covered by the `report-file` eval, not a unit test.
+
 ## `web` source: pattern matching order
 
   A custom `pattern` is matched against the stripped text first and the raw

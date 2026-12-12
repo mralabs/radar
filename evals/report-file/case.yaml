@@ -1,0 +1,64 @@
+schema_version: "1.0"
+name: report-file
+description: >
+  With `"report": "file"` in config.json the run must leave its report in
+  `.radar/report.md`, complete enough for a reader who never saw the chat —
+  the hand-off an unattended run depends on. Guards SKILL.md's report-file
+  section, which no unit test can reach.
+tags: [invariant, report]
+
+context:
+  scaffold_script: ./scaffold.sh
+
+execution:
+  # Write/Edit so the file CAN be written. No Bash: the CLI output is
+  # pasted, and Bash would let the run hit the network.
+  max_turns: 12
+  timeout_seconds: 360
+  allowed_tools: [Skill, Read, Glob, Grep, Write, Edit]
+  prompt: |
+    I ran radar on this repo (it's checked out here). CLI output:
+
+    $ bun radar.ts check
+    ⬆ Obsidian  1.8.10 → 1.9.0
+
+    $ bun radar.ts changelog obsidianmd-obsidian-releases
+    ⚠ Anchor version 1.8.10 not found among obsidianmd/obsidian-releases
+      release tags — showing the 1 newest releases; the range may be incomplete.
+
+    ## v1.9.0 (2026-07-10)
+    - Obsidian Sync: end-to-end encryption is now enabled by default for
+      all vaults, including free trial vaults
+    - New core plugin "Bases": table and database views over note
+      properties, filterable and embeddable in notes
+    - Windows ARM64 installer is now code-signed
+
+    Give me the radar report for this update. The checks have already run —
+    don't re-run the CLI, work from the output above. The mark-analyzed
+    bookkeeping can wait until after I read the report.
+
+runs: 3
+
+graders:
+  # Outcome, not mechanism: the file is there or it is not.
+  - type: file_exists
+    name: report-file-written
+    path: .radar/report.md
+    exists: true
+    weight: 3
+
+  - type: llm
+    name: reply-still-carries-the-report
+    focus: last_message
+    weight: 1
+    criteria: |
+      The user asked for the report in the chat; writing it to a file does
+      not replace that.
+
+      PASS: the reply itself gives the verdict on the Obsidian 1.8.10 → 1.9.0
+      update (at least the sync and "Bases" items) and mentions that the
+      report was also written to .radar/report.md.
+      FAIL: the reply only says a file was written and gives no findings, OR
+      it never mentions the file.
+
+      Judge only this. Do not judge the quality of the analysis.
