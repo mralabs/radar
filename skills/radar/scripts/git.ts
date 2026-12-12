@@ -67,6 +67,12 @@ export const execGit: GitExec = (args, timeoutMs) =>
     )
   })
 
+/** A treeless clone cut off at a tag downloads only the commits after it */
+export const GIT_LOG_CLONE_TIMEOUT_MS = 45000
+
+/** A tag name safe to hand to git as a value: no leading dash, no odd characters */
+const REF = /^[A-Za-z0-9][\w./@+-]*$/
+
 /** "owner/repo" and nothing else — the value is interpolated into a URL */
 const REPO = /^[A-Za-z0-9][\w.-]*\/[\w.-]+$/
 
@@ -111,6 +117,47 @@ export function createGitTransport(exec: GitExec = execGit): GitTransport {
           if (shown.ok && shown.stdout) return { path, text: shown.stdout }
         }
         return null
+      } catch {
+        return null
+      } finally {
+        if (dir) await rm(dir, { recursive: true, force: true }).catch(() => {})
+      }
+    },
+
+    async listCommits(repo, since, limit) {
+      const url = repoUrl(repo)
+      if (!url || !Number.isInteger(limit) || limit < 1) return null
+
+      // --filter=tree:0 --bare: commit objects only, no trees, no files.
+      // A tag anchor cuts history at the tag (--shallow-exclude), so the
+      // clone holds exactly the range. A commit anchor cannot be named to
+      // the server, so the newest `limit` are fetched and git works out
+      // `<commit>..HEAD` — which fails, correctly, when the commit is not
+      // among them.
+      const base = ['clone', '--bare', '--quiet', '--filter=tree:0', '--no-tags', '--single-branch']
+      let cut: string[]
+      let range = 'HEAD'
+      if (since === null) {
+        cut = ['--depth', String(limit)]
+      } else if ('tag' in since) {
+        if (!REF.test(since.tag)) return null
+        cut = [`--shallow-exclude=${since.tag}`]
+      } else {
+        if (!/^[0-9a-f]{7,64}$/.test(since.commit)) return null
+        cut = ['--depth', String(limit)]
+        range = `${since.commit}..HEAD`
+      }
+
+      let dir: string | null = null
+      try {
+        dir = await mkdtemp(join(tmpdir(), 'radar-git-'))
+        const clone = await exec([...base, ...cut, url, dir], GIT_LOG_CLONE_TIMEOUT_MS)
+        if (!clone.ok) return null
+        const log = await exec(
+          ['-C', dir, 'log', `--max-count=${limit}`, '--format=%H%x09%cI%x09%s', range],
+          GIT_SHOW_TIMEOUT_MS
+        )
+        return log.ok ? log.stdout : null
       } catch {
         return null
       } finally {

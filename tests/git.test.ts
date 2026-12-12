@@ -93,3 +93,59 @@ describe('git transport — readFirstFile', () => {
     assert.strictEqual(existsSync(cloneDir), false)
   })
 })
+
+describe('git transport — listCommits', () => {
+  const LINE = 'a'.repeat(40) + '\t2026-12-01T00:00:00Z\tfix: one\n'
+  const BASE = ['clone', '--bare', '--quiet', '--filter=tree:0', '--no-tags', '--single-branch']
+
+  it('cuts the clone at the tag and logs what is after it', async () => {
+    const { exec, calls } = fakeExec(args => ({ ok: true, stdout: args[0] === 'clone' ? '' : LINE }))
+
+    const log = await createGitTransport(exec).listCommits('o/r', { tag: 'v1.2.0' }, 301)
+
+    assert.strictEqual(log, LINE)
+    assert.strictEqual(calls.length, 2)
+    assert.deepStrictEqual(calls[0].slice(0, 7), [...BASE, '--shallow-exclude=v1.2.0'])
+    assert.deepStrictEqual(calls[1].slice(2), ['log', '--max-count=301', '--format=%H%x09%cI%x09%s', 'HEAD'])
+    assert.strictEqual(existsSync(calls[1][1]), false)
+  })
+
+  it('asks git for <commit>..HEAD on a commit anchor, not for the lines above it', async () => {
+    const { exec, calls } = fakeExec(args => ({ ok: true, stdout: args[0] === 'clone' ? '' : LINE }))
+
+    await createGitTransport(exec).listCommits('o/r', { commit: 'e0c5abc' }, 301)
+
+    assert.deepStrictEqual(calls[0].slice(6, 8), ['--depth', '301'])
+    assert.strictEqual(calls[1][calls[1].length - 1], 'e0c5abc..HEAD')
+  })
+
+  it('returns null when the commit anchor is not in the clone', async () => {
+    const { exec } = fakeExec(args => ({ ok: args[0] === 'clone', stdout: '' }))
+
+    assert.strictEqual(await createGitTransport(exec).listCommits('o/r', { commit: 'e0c5abc' }, 301), null)
+  })
+
+  it('takes the newest commits by depth when there is no anchor', async () => {
+    const { exec, calls } = fakeExec(() => ({ ok: true, stdout: '' }))
+
+    await createGitTransport(exec).listCommits('o/r', null, 10)
+
+    assert.deepStrictEqual(calls[0].slice(6, 8), ['--depth', '10'])
+    assert.strictEqual(calls[1][calls[1].length - 1], 'HEAD')
+  })
+
+  it('returns null when the clone fails, and never passes an anchor that could be read as an option', async () => {
+    const { exec, calls } = fakeExec(() => ({ ok: false, stdout: '' }))
+    const git = createGitTransport(exec)
+
+    assert.strictEqual(await git.listCommits('o/r', { tag: 'v9.9.9' }, 10), null)
+    assert.strictEqual(calls.length, 1)
+    for (const tag of ['--upload-pack=x', 'a b', '$(id)']) {
+      assert.strictEqual(await git.listCommits('o/r', { tag }, 10), null)
+    }
+    for (const commit of ['--all', 'abc', 'HEAD', 'e0c5abc..x']) {
+      assert.strictEqual(await git.listCommits('o/r', { commit }, 10), null)
+    }
+    assert.strictEqual(calls.length, 1)
+  })
+})

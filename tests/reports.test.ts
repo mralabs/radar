@@ -5,7 +5,7 @@
 import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkUpdates, listTools, getChangelog, sliceChangelogSince, fallbackAdvances } from '../skills/radar/scripts/core/reports.ts'
-import { setGitTransport, type GitTransport } from '../skills/radar/scripts/core/api/github.ts'
+import { setGitTransport, type GitTransport, type GitAnchor } from '../skills/radar/scripts/core/api/github.ts'
 import { buildDigest } from '../skills/radar/scripts/core/digest.ts'
 import type { Registry, Versions, Tool, CheckResult, VersionResult } from '../skills/radar/scripts/core/types.ts'
 
@@ -957,6 +957,25 @@ describe('getChangelog — GitHub API refused', () => {
     },
     async readFirstFile() {
       return file
+    },
+    async listCommits() {
+      return null
+    }
+  })
+
+  /** A transport with no changelog file: only tags and a commit log */
+  const gitWithLog = (
+    tags: string[],
+    log: (since: GitAnchor | null, limit: number) => string | null
+  ): GitTransport => ({
+    async listRefs() {
+      return tags.map(tag => `${'f'.repeat(40)}\trefs/tags/${tag}`).join('\n')
+    },
+    async readFirstFile() {
+      return null
+    },
+    async listCommits(_repo, since, limit) {
+      return log(since, limit)
     }
   })
 
@@ -1012,6 +1031,203 @@ describe('getChangelog — GitHub API refused', () => {
 
     assert.strictEqual(result?.type, 'web')
     assert.match(result?.warning ?? '', /CHANGELOG\.md shows no section newer than 1\.0\.0/)
+  })
+
+  const sha = (c: string): string => c.repeat(40)
+  const LOG =
+    `${sha('a')}\t2026-12-10T10:00:00Z\tfeat: queue prompts while a question is open\n` +
+    `${sha('b')}\t2026-12-09T09:00:00Z\tfix: tab strip\twith a tab in the subject\n`
+
+  it('falls back to commit subjects read with git when no file is readable', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    const asked: Array<[GitAnchor | null, number]> = []
+    setGitTransport(
+      gitWithLog(['v0.9.0', '1.0.0', 'v1.1.0'], (since, limit) => {
+        asked.push([since, limit])
+        return LOG
+      })
+    )
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'commits')
+    assert.deepStrictEqual(result?.commits, [
+      { sha: 'aaaaaaa', date: '2026-12-10', message: 'feat: queue prompts while a question is open' },
+      { sha: 'bbbbbbb', date: '2026-12-09', message: 'fix: tab strip\twith a tab in the subject' }
+    ])
+    // the spelling that exists, asked once
+    assert.deepStrictEqual(asked, [[{ tag: '1.0.0' }, 301]])
+    assert.match(result?.warning ?? '', /commit subjects read with git, NOT release notes/)
+    assert.match(result?.warning ?? '', /fetch https:\/\/github\.com\/o\/r\/releases/)
+    assert.doesNotMatch(result?.warning ?? '', /not resolvable|limit reached/)
+  })
+
+  it('says so when the anchor tag is gone and only the newest commits are shown', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    setGitTransport(gitWithLog(['v2.0.0'], since => (since === null ? LOG : null)))
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'commits')
+    assert.match(result?.warning ?? '', /Anchor 1\.0\.0 not resolvable — showing only the latest 2 commits/)
+  })
+
+  it('does not show the commits BEFORE the anchor when the tag exists but its range cannot be read', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    // e.g. the tag is at HEAD (the cut clone is empty and fails) or a timeout
+    setGitTransport(gitWithLog(['v1.0.0'], since => (since === null ? LOG : null)))
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'web')
+    assert.strictEqual(result?.commits, undefined)
+    assert.match(result?.warning ?? '', /Nothing shown here does not mean nothing changed/)
+  })
+
+  it('says when the commit limit cut the range', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    const many = Array.from({ length: 301 }, (_, n) => `${String(n).padStart(40, '0')}\t2026-12-10T10:00:00Z\tc${n}`)
+    setGitTransport(gitWithLog(['v1.0.0'], () => many.join('\n')))
+
+    const result = await getChangelog(registry, 'lib', versions)
+
+    assert.strictEqual(result?.commits?.length, 300)
+    assert.match(result?.warning ?? '', /newest 300 commits since 1\.0\.0 — radar's commit fetch limit reached/)
+  })
+
+  const pinnedAt = (pin: string): Versions => ({
+    lastChecked: null,
+    tools: { lib: { currentVersion: 'commit-aaaaaaa', lastAnalyzedVersion: pin } }
+  })
+
+  it('leaves a commit-pin range to git, so commits merged in after the pin are not lost', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    const asked: Array<GitAnchor | null> = []
+    setGitTransport(
+      gitWithLog([], since => {
+        asked.push(since)
+        // what `e0c5abc..HEAD` returns: both, although b was written before the pin
+        return LOG
+      })
+    )
+
+    const result = await getChangelog(registry, 'lib', pinnedAt('commit-e0c5abc'))
+
+    assert.deepStrictEqual(asked, [{ commit: 'e0c5abc' }])
+    assert.deepStrictEqual(result?.commits?.map(c => c.sha), ['aaaaaaa', 'bbbbbbb'])
+    assert.doesNotMatch(result?.warning ?? '', /not resolvable/)
+  })
+
+  it('shows only the latest commits, and says so, for a pin that is too short or no longer in reach', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    const asked: Array<GitAnchor | null> = []
+    setGitTransport(
+      gitWithLog([], since => {
+        asked.push(since)
+        return since === null ? LOG : null
+      })
+    )
+
+    const short = await getChangelog(registry, 'lib', pinnedAt('commit-a'))
+    const gone = await getChangelog(registry, 'lib', pinnedAt('commit-e0c5abc'))
+
+    assert.deepStrictEqual(asked, [null, { commit: 'e0c5abc' }, null])
+    for (const result of [short, gone]) {
+      assert.match(result?.warning ?? '', /not resolvable — showing only the latest 2 commits/)
+    }
+  })
+
+  it('refuses a changelog setting that is not a string instead of crashing', async () => {
+    blockApi(() => new Response('', { status: 404 }))
+    for (const bad of [123, true, ['docs/x.md'], { path: 'x' }]) {
+      const tool = { ...registry.tools[0], source: { repo: 'o/r', changelog: bad } } as unknown as Tool
+      const result = await getChangelog({ ...registry, tools: [tool] }, 'lib', versions)
+      assert.match(result?.warning ?? '', /source\.changelog for lib must be one string/)
+    }
+  })
+
+  it('refuses a repo value that is not owner/repo before any request is made', async () => {
+    const requested = blockApi(() => new Response('', { status: 404 }))
+    const tool = { ...registry.tools[0], source: '../../user' }
+    const result = await getChangelog({ ...registry, tools: [tool] }, 'lib', versions)
+
+    assert.match(result?.error ?? '', /No GitHub repo resolvable/)
+    assert.deepStrictEqual(requested, [])
+  })
+
+  it('reads the file the registry names before the usual ones', async () => {
+    const requested = blockApi(url =>
+      url.endsWith('/o/r/HEAD/docs/changelog.md') ? new Response(CHANGELOG) : new Response('', { status: 404 })
+    )
+    const named: Registry = {
+      ...registry,
+      tools: [{ ...registry.tools[0], source: { repo: 'o/r', changelog: './docs/changelog.md' } }]
+    }
+
+    const result = await getChangelog(named, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'changelog-file')
+    assert.strictEqual(result?.path, 'docs/changelog.md')
+    assert.strictEqual(requested.filter(u => u.startsWith('https://raw.'))[0], 'https://raw.githubusercontent.com/o/r/HEAD/docs/changelog.md')
+  })
+
+  it('hands over the page the registry names instead of the releases page', async () => {
+    blockApi(() => new Response('blocked', { status: 403 }))
+    const named: Registry = {
+      ...registry,
+      tools: [{ ...registry.tools[0], source: { repo: 'o/r', changelog: 'https://lib.example/changelog' } }]
+    }
+
+    const result = await getChangelog(named, 'lib', versions)
+
+    assert.strictEqual(result?.type, 'web')
+    assert.strictEqual(result?.url, 'https://lib.example/changelog')
+  })
+
+  it('refuses a changelog value that is not a repo path or an https URL, and says so', async () => {
+    const requested = blockApi(() => new Response('', { status: 404 }))
+    for (const bad of ['../../etc/passwd', 'http://plain.example/x', 'docs/$(id).md']) {
+      const named: Registry = {
+        ...registry,
+        tools: [{ ...registry.tools[0], source: { repo: 'o/r', changelog: bad } }]
+      }
+      const result = await getChangelog(named, 'lib', versions)
+      assert.match(result?.warning ?? '', /neither an https URL nor a file path inside the repo — ignored/, bad)
+    }
+    assert.strictEqual(requested.some(u => u.includes('passwd') || u.includes('$(id)')), false)
+  })
+
+  it('says a changelog written beside source is read by nothing', async () => {
+    blockApi(() => new Response('', { status: 404 }))
+    const misplaced = { ...registry.tools[0], changelog: 'docs/changelog.md' } as Tool
+    const result = await getChangelog({ ...registry, tools: [misplaced] }, 'lib', versions)
+
+    assert.match(result?.warning ?? '', /"changelog" belongs inside "source" for lib/)
+  })
+
+  it("reads an npm package's own changelog where the registry says it is, without the monorepo caveat", async () => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.startsWith('https://registry.npmjs.org/')) {
+        return Response.json({ repository: { type: 'git', url: 'git+https://github.com/vuejs/pinia.git' } })
+      }
+      if (url.startsWith('https://api.github.com/')) return new Response('blocked', { status: 403 })
+      return url.endsWith('/vuejs/pinia/HEAD/packages/pinia/CHANGELOG.md')
+        ? new Response(CHANGELOG)
+        : new Response('', { status: 404 })
+    }) as typeof fetch
+    const npmRegistry: Registry = {
+      ...registry,
+      tools: [{
+        id: 'lib', name: 'Lib', category: 'deps', type: 'npm', url: null, status: 'active',
+        source: { package: 'pinia', changelog: 'packages/pinia/CHANGELOG.md' }
+      }]
+    }
+
+    const result = await getChangelog(npmRegistry, 'lib', versions)
+
+    assert.strictEqual(result?.path, 'packages/pinia/CHANGELOG.md')
+    assert.doesNotMatch(result?.warning ?? '', /monorepo/)
   })
 
   it('stays an error when there is no network at all — the agent could not fetch either', async () => {

@@ -17,6 +17,12 @@ export interface ToolSource {
   url?: string
   /** type: web — regex overriding the default version match on that page */
   pattern?: string
+  /**
+   * Where else this tool's changelog lives: a file path inside its repo
+   * (`docs/changelog.md`, `packages/core/CHANGELOG.md`) or an https page.
+   * Used when release notes are not available — not instead of them.
+   */
+  changelog?: string
 }
 
 export interface Tool {

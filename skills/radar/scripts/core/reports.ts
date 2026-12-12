@@ -4,7 +4,7 @@
  * Check updates, list tools, get changelog, suggest features.
  */
 
-import { HttpError, getGitHubVersion, getGitHubReleasesSince, getGitHubCommits, getGitHubCommitsSince, getGitHubFileText, getRepoFileWithoutApi, describeApiError, extractGitHubRepo, getNPMRepoUrl, getPyPIRepoUrl, getNuGetRepoUrl } from './api/index.ts'
+import { HttpError, getGitHubVersion, getGitHubReleasesSince, getGitHubCommits, getGitHubCommitsSince, getGitHubFileText, getRepoFileWithoutApi, getCommitsWithoutApi, describeApiError, extractGitHubRepo, getNPMRepoUrl, getPyPIRepoUrl, getNuGetRepoUrl } from './api/index.ts'
 import { getPyPIVersion } from './api/index.ts'
 import { getNPMVersion } from './api/index.ts'
 import { getNuGetVersion } from './api/index.ts'
@@ -541,6 +541,42 @@ async function resolveChangelogRepo(
   return { repo: null, bridgedPackage: null }
 }
 
+/**
+ * A path inside a repo, normalized — or null when it is not one. The value
+ * comes from registry.json and ends up in a URL and in
+ * `git show HEAD:<path>`, so nothing but plain path segments gets through.
+ */
+function repoPath(value: string | null | undefined): string | null {
+  if (!value) return null
+  const path = value.replace(/^\.?\//, '').replace(/\/$/, '')
+  const ok = /^[\w@.+-]+(?:\/[\w@.+ -]+)*$/.test(path) && !path.split('/').includes('..')
+  return ok ? path : null
+}
+
+/**
+ * The tool's `source.changelog`: a file in its repo, or a page. A value
+ * written beside `source` instead of inside it is read by nothing — said
+ * out loud rather than dropped, like a misplaced `pattern`.
+ */
+function changelogHint(tool: Tool): { path?: string; url?: string; warning?: string } {
+  // unknown: registry.json is hand-edited, and a list or a number here
+  // must be refused, not crash the command
+  const raw: unknown = typeof tool.source === 'object' ? tool.source.changelog : undefined
+  if (raw === undefined || raw === null || raw === '') {
+    return 'changelog' in tool
+      ? { warning: `"changelog" belongs inside "source" for ${tool.id} — where it is, nothing reads it.` }
+      : {}
+  }
+  if (typeof raw !== 'string') {
+    return { warning: `source.changelog for ${tool.id} must be one string (a file path or an https URL) — ignored.` }
+  }
+  if (/^https:\/\/\S+$/.test(raw)) return { url: raw }
+  const path = repoPath(raw)
+  return path
+    ? { path }
+    : { warning: `source.changelog "${raw}" is neither an https URL nor a file path inside the repo — ignored.` }
+}
+
 // ─────────────────────────────────────────────────────────────
 // Changelog file parsing
 // ─────────────────────────────────────────────────────────────
@@ -609,6 +645,17 @@ export function sliceChangelogSince(
 const CHANGELOG_PATHS = ['CHANGELOG.md', 'CHANGES.md']
 
 /**
+ * Where to look for this tool's changelog file: the path the registry
+ * names first, then the repo root. `own` is the named one — the user says
+ * it belongs to the tracked tool, whereas a root file reached through a
+ * package bridge may cover other packages.
+ */
+function changelogCandidates(hintPath: string | undefined): { paths: string[]; own: Set<string> } {
+  const own = hintPath ? [hintPath] : []
+  return { paths: [...new Set([...own, ...CHANGELOG_PATHS])], own: new Set(own) }
+}
+
+/**
  * Turn a changelog file's text into a result, or null when it has no
  * version sections to show. `leadWarning` goes first — it is how a caller
  * says the file was read by a weaker route.
@@ -662,12 +709,16 @@ async function changelogWithoutApi(
   sinceVersion: string | null,
   currentVersion: string | null,
   bridgedPackage: string | null,
-  apiError: unknown
+  apiError: unknown,
+  candidates: { paths: string[]; own: Set<string> },
+  hintUrl: string | undefined
 ): Promise<ChangelogResult | null> {
   const reason = describeApiError(apiError)
-  const url = `https://github.com/${source}/releases`
+  // The page the registry names beats the releases page: the user put it
+  // there because that is where this tool's notes are
+  const url = hintUrl ?? `https://github.com/${source}/releases`
 
-  const file = await getRepoFileWithoutApi(source, CHANGELOG_PATHS)
+  const file = await getRepoFileWithoutApi(source, candidates.paths)
   if (file) {
     const result = changelogFromFile(
       tool,
@@ -675,22 +726,49 @@ async function changelogWithoutApi(
       file.path,
       file.text,
       sinceVersion,
-      bridgedPackage,
+      candidates.own.has(file.path) ? null : bridgedPackage,
       `GitHub API unavailable (${reason}) — ${file.path} was read ${file.via === 'git' ? 'with git' : 'as a raw file'} ` +
         `instead, and GitHub release notes were NOT read. If the file looks behind, compare with ${url}.`
     )
     if (result) return result
   }
 
-  // Hand over only when something answered: with no network at all the
-  // agent could not fetch the page either, and an error is the honest result
-  if (!(apiError instanceof HttpError) && !file) return null
-
   // A file that was read but shows nothing after the anchor is not proof
   // of "no changes" — release notes can be ahead of it
   const fileState = file
     ? `${file.path} shows no section newer than ${sinceVersion ?? 'its start'}`
     : 'no changelog file reachable without it'
+
+  // Last resort before handing over empty-handed: what was committed.
+  // Subjects are no release notes, and the warning says so.
+  const log = await getCommitsWithoutApi(source, sinceVersion)
+  if (log && log.commits.length > 0) {
+    const range = !log.anchorFound
+      ? `Anchor ${sinceVersion ?? '(none)'} not resolvable — showing only the latest ${log.commits.length} commits; the range may be incomplete.`
+      : log.truncated
+        ? `Showing the newest ${log.commits.length} commits since ${sinceVersion} — radar's commit fetch limit reached; oldest commits omitted.`
+        : ''
+    const bridge = bridgedPackage
+      ? `These are commits of the whole ${source} repo, reached via the ${bridgedPackage} package bridge.`
+      : ''
+    return {
+      tool,
+      type: 'commits',
+      commits: log.commits,
+      warning: [
+        `GitHub API unavailable (${reason}) and ${fileState} — these are commit subjects read with git, ` +
+          `NOT release notes. For the notes themselves fetch ${url}.`,
+        range,
+        bridge
+      ]
+        .filter(Boolean)
+        .join(' ')
+    }
+  }
+
+  // Hand over only when something answered: with no network at all the
+  // agent could not fetch the page either, and an error is the honest result
+  if (!(apiError instanceof HttpError) && !file && !log) return null
 
   return {
     tool,
@@ -712,6 +790,21 @@ async function changelogWithoutApi(
  * bodies are returned untruncated — the agent decides what matters.
  */
 export async function getChangelog(
+  registry: Registry,
+  toolId: string,
+  versions?: Versions
+): Promise<ChangelogResult | null> {
+  const result = await readChangelog(registry, toolId, versions)
+  if (!result || result.tool.type === 'web') return result
+
+  // A changelog setting that could not be used is said on every result
+  const { warning } = changelogHint(result.tool)
+  return warning
+    ? { ...result, warning: [warning, result.warning].filter(Boolean).join(' ') }
+    : result
+}
+
+async function readChangelog(
   registry: Registry,
   toolId: string,
   versions?: Versions
@@ -747,7 +840,13 @@ export async function getChangelog(
     }
   }
 
-  const { repo: source, bridgedPackage } = await resolveChangelogRepo(tool)
+  const resolved = await resolveChangelogRepo(tool)
+  // The value is interpolated into API and raw-file URLs: only owner/repo
+  const source =
+    resolved.repo && /^[A-Za-z0-9][\w.-]*\/[\w.-]+$/.test(resolved.repo) ? resolved.repo : null
+  const { bridgedPackage } = resolved
+  const hint = changelogHint(tool)
+  const candidates = changelogCandidates(hint.path)
 
   if (!source) {
     return {
@@ -798,10 +897,17 @@ export async function getChangelog(
     // No releases → try the repo's changelog file before bare commits:
     // many projects (npm libs especially) tag without GitHub releases but
     // keep a CHANGELOG.md, which is far better analysis material.
-    for (const path of CHANGELOG_PATHS) {
+    for (const path of candidates.paths) {
       const text = await getGitHubFileText(source, path)
       if (!text) continue
-      const fromFile = changelogFromFile(tool, source, path, text, sinceVersion, bridgedPackage)
+      const fromFile = changelogFromFile(
+        tool,
+        source,
+        path,
+        text,
+        sinceVersion,
+        candidates.own.has(path) ? null : bridgedPackage
+      )
       if (fromFile) return fromFile
     }
 
@@ -856,7 +962,9 @@ export async function getChangelog(
       sinceVersion,
       versionData?.currentVersion ?? null,
       bridgedPackage,
-      err
+      err,
+      candidates,
+      hint.url
     )
     if (withoutApi) return withoutApi
 

@@ -111,7 +111,21 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   commit, its trees, one blob — measured at ~2 s for a 1.6 MB changelog; a
   plain shallow clone downloads every file). If that yields nothing, the
   result is the releases URL and the range for the agent to fetch, the same
-  hand-off `web` tools get. `releases.atom` was considered and rejected: its
+  hand-off `web` tools get.
+  The first real run showed how often that last step is reached: 26 of the
+  45 repo-based tools in that registry keep no changelog file at the repo
+  root, and the cloud product in use offers no network setting to open the
+  API or the release pages. Two additions followed. `source.changelog`
+  names where a tool's changelog really is — a monorepo package's own file
+  or a page — and is only ever a fallback, never a replacement for release
+  notes, so setting it changes nothing where the API answers. (Reading the
+  directory from npm's `repository.directory` was built and removed the
+  same day: none of the four tracked monorepo packages declares it.) And
+  when no file is readable, commit subjects since the anchor are read with
+  `git clone --bare --filter=tree:0 --shallow-exclude=<tag>`: commits only,
+  no trees, measured at about 2 s and 4 MB for 400 commits. Subjects are
+  poor analysis material next to release notes, which is why the result
+  says so in capitals and still names the page to fetch. `releases.atom` was considered and rejected: its
   bodies are HTML, and radar does not scrape release notes.
 
 ## The report file

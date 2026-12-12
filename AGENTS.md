@@ -113,7 +113,10 @@ Two ways an eval lies green. Both have already happened here:
   of the recorded version — same prefix or literal head — else plain
   `X.Y.Z`, or a lone tag) and
   `getChangelog` reads the changelog file without the API (raw host, then a
-  blobless clone), and failing that hands the releases page to the agent.
+  blobless clone; `source.changelog` names a file elsewhere in the repo),
+  then commit subjects with a treeless clone cut at the anchor tag, and
+  failing that hands the releases page (or the `source.changelog` URL) to
+  the agent.
   Every such result says so: `fallback` on the version, a `warning` on the
   check and the changelog. A git-derived version may replace the recorded
   one only when `fallbackAdvances` proves it the same or newer — otherwise

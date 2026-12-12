@@ -107,11 +107,17 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
    radar machine-checks only the version string there. WebFetch the page
    yourself and analyze that range; if the page shows nothing about those
    versions, say so rather than reporting on whatever it does show.
-   The same hand-off happens for any tool when the GitHub API refuses and
-   no changelog file is readable: the output is the releases URL and the
-   range. Fetch it; if you cannot, report that tool as not analyzed.
+   When the GitHub API refuses, any tool can come back by a weaker route:
+   its changelog file, then commit subjects, and with neither readable
+   the same hand-off — a URL (the releases page, or the page the registry
+   names) and the range. Fetch it; if you cannot, report that tool as not
+   analyzed.
    Relay every `⚠` line — a changelog read "as a raw file" or "with git"
-   did not include GitHub release notes.
+   did not include GitHub release notes. A result of commits marked
+   "commit subjects read with git, NOT release notes" is the thinnest
+   material radar hands over: try the URL it names first, analyze what
+   the subjects do show, and say in the report that this tool was read
+   from commit subjects only.
 3. Analyze. For every meaningful change, ground it in this project:
    - Read the relevant part of THIS repo (roadmap, the subsystem the
      change touches) before claiming impact.
@@ -221,6 +227,20 @@ Rules for the file:
   unavailable)`. Those versions have no release date and a tag is not
   always a published release — say so when you report them. A tool whose
   git tags disagree with the recorded version is an error, not an update.
+- A tool whose changelog is not `CHANGELOG.md` at its repo root — a
+  monorepo package's own file, a file under `docs/`, a page on the
+  project's site — can say where it is, inside `source` in
+  `.radar/registry.json`:
+  `"source": { "repo": "owner/repo", "changelog": "docs/changelog.md" }`,
+  for an npm tool
+  `"source": { "package": "pinia", "changelog": "packages/pinia/CHANGELOG.md" }`,
+  or an `https://` page as the value. Radar uses it when release notes
+  cannot be read; it never replaces them. Set a file path when a changelog
+  result says no changelog file was reachable and you have found and
+  opened the real one in that repo — this is enrichment like `notes`, not
+  a new entry, so it needs no approval; tell the user what you set. A
+  page URL is different: later runs are told to fetch it, so propose it
+  and let the user confirm.
 - Registry `notes`/`features` are curated knowledge, not cache — improve
   them whenever a deep-dive teaches you something.
 - Never auto-add tools or auto-create tasks; the registry stays curated

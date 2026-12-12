@@ -18,6 +18,7 @@ export {
   getGitHubCommitsSince,
   getGitHubFileText,
   getRepoFileWithoutApi,
+  getCommitsWithoutApi,
   setGitTransport,
   pickLatestTag,
   describeApiError,
@@ -26,7 +27,7 @@ export {
   getGitHubRateLimit,
   setGitHubToken
 } from './github.ts'
-export type { GitTransport, TagPick } from './github.ts'
+export type { GitTransport, GitAnchor, TagPick, CommitsWithoutApi } from './github.ts'
 export { getPyPIVersion, getPyPIRepoUrl } from './pypi.ts'
 export { getNPMVersion, getNPMRepoUrl } from './npm.ts'
 export { getNuGetVersion, getNuGetRepoUrl } from './nuget.ts'

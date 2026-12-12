@@ -414,6 +414,9 @@ describe('getGitHubVersion — git fallback', () => {
       },
       async readFirstFile() {
         return null
+      },
+      async listCommits() {
+        return null
       }
     }
     return { git, calls }
@@ -539,6 +542,9 @@ describe('getGitHubVersion — git fallback', () => {
         return repo === 'o/alive' ? refs('v1.0.0') : null
       },
       async readFirstFile() {
+        return null
+      },
+      async listCommits() {
         return null
       }
     })

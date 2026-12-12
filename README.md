@@ -124,9 +124,12 @@ and stays anonymous if gh is missing or logged out.
 When the GitHub API refuses anyway — the rate limit, or a sandbox whose
 proxy blocks `api.github.com` (Claude cloud sessions do, for every repo not
 attached to the session) — radar falls back to `git`: versions from
-`git ls-remote` tags, changelogs from the repo's `CHANGELOG.md`. Results
-obtained that way are marked, since tags carry no release date and release
-notes are only in the API. Without `git` on the PATH the API error is
+`git ls-remote` tags, changelogs from the repo's `CHANGELOG.md`, and failing
+that the commit subjects since the last analyzed version. Results obtained
+that way are marked, since tags carry no release date and release notes are
+only in the API. A tool that keeps its changelog elsewhere can say so in
+`registry.json` — `"source": { "repo": "owner/repo", "changelog":
+"docs/changelog.md" }`, or an `https://` page. Without `git` on the PATH the API error is
 reported as before.
 
 ## License

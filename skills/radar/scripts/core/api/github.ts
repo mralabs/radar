@@ -47,7 +47,19 @@ export interface GitTransport {
   listRefs(repo: string, what: 'tags' | 'head'): Promise<string | null>
   /** The first of `paths` that exists at the default branch's HEAD */
   readFirstFile(repo: string, paths: string[]): Promise<{ path: string; text: string } | null>
+  /**
+   * Commits on the default branch, newest first, one per line as
+   * `<sha>\t<ISO date>\t<subject>`, at most `limit`. `since` narrows it
+   * to the commits not reachable from that tag or commit (`A..HEAD`, what
+   * the compare API returns — NOT "the lines above A in the log", which
+   * loses commits merged in after A but written before it). Null when the
+   * anchor cannot be resolved or git fails; `since: null` is simply the
+   * newest `limit`.
+   */
+  listCommits(repo: string, since: GitAnchor | null, limit: number): Promise<string | null>
 }
+
+export type GitAnchor = { tag: string } | { commit: string }
 
 let gitTransport: GitTransport | null = null
 /** Set once git could not reach GitHub at all — stop paying its timeout per tool */
@@ -430,6 +442,93 @@ export async function getRepoFileWithoutApi(
   if (!gitTransport || gitUnreachable) return null
   const file = await gitTransport.readFirstFile(repo, paths)
   return file ? { ...file, via: 'git' } : null
+}
+
+/** radar's commit fetch limit — the same 300 the compare API path stops at */
+const GIT_COMMIT_LIMIT = 300
+/** Without a usable anchor only a small window is shown, as on the API path */
+const GIT_COMMIT_WINDOW = 10
+
+export interface CommitsWithoutApi {
+  commits: Array<{ sha: string; date?: string; message: string }>
+  /** false = the anchor was not found; `commits` is just the newest few */
+  anchorFound: boolean
+  /** true = the limit was reached; older commits in the range are missing */
+  truncated: boolean
+}
+
+function parseGitLog(output: string): CommitsWithoutApi['commits'] {
+  return output
+    .split('\n')
+    .map(line => line.split('\t'))
+    .filter(parts => /^[0-9a-f]{40,64}$/.test(parts[0] ?? ''))
+    .map(([sha, date, ...subject]) => ({
+      sha: sha.slice(0, 7),
+      date: date ? date.slice(0, 10) : undefined,
+      message: subject.join('\t')
+    }))
+}
+
+/**
+ * Commits since `sinceVersion` WITHOUT the API — the git counterpart of
+ * getGitHubCommitsSince, for when neither release notes nor a changelog
+ * file can be read. Commit subjects are thin material, but they are what
+ * changed. Null when git is not installed as a transport or cannot answer.
+ */
+export async function getCommitsWithoutApi(
+  repo: string,
+  sinceVersion: string | null
+): Promise<CommitsWithoutApi | null> {
+  if (!gitTransport || gitUnreachable) return null
+  const git = gitTransport
+
+  const ranged = async (anchor: GitAnchor): Promise<CommitsWithoutApi | null> => {
+    const log = await git.listCommits(repo, anchor, GIT_COMMIT_LIMIT + 1)
+    if (log === null) return null
+    const commits = parseGitLog(log)
+    return {
+      commits: commits.slice(0, GIT_COMMIT_LIMIT),
+      anchorFound: true,
+      truncated: commits.length > GIT_COMMIT_LIMIT
+    }
+  }
+
+  // No usable anchor: only the newest few, and the caller says so
+  const window = async (): Promise<CommitsWithoutApi | null> => {
+    const log = await git.listCommits(repo, null, GIT_COMMIT_WINDOW)
+    if (log === null) return null
+    return { commits: parseGitLog(log).slice(0, GIT_COMMIT_WINDOW), anchorFound: false, truncated: false }
+  }
+
+  if (!sinceVersion) return window()
+
+  if (sinceVersion.startsWith('commit-')) {
+    const pin = sinceVersion.slice('commit-'.length)
+    // A hand-written short pin would match whatever commit starts with it
+    if (!/^[0-9a-f]{7,64}$/.test(pin)) return window()
+    return (await ranged({ commit: pin })) ?? window()
+  }
+
+  // Which spelling of the tag exists is asked first: one ls-remote instead
+  // of a failing clone per guess, and it tells "no such tag" (show the
+  // window) apart from "the tag is there but the range could not be read"
+  // (show nothing rather than the commits BEFORE the anchor).
+  const refs = await git.listRefs(repo, 'tags')
+  if (refs === null) return null
+  const tags = new Set(
+    refs
+      .split('\n')
+      .map(line => line.trim().split(/\s+/)[1] ?? '')
+      .filter(ref => ref.startsWith('refs/tags/'))
+      .map(ref => ref.slice('refs/tags/'.length))
+  )
+  // versions are stored without a leading v; the tag may carry one
+  const spellings = sinceVersion.startsWith('v')
+    ? [sinceVersion, sinceVersion.slice(1)]
+    : [`v${sinceVersion}`, sinceVersion]
+  const tag = spellings.find(name => tags.has(name))
+
+  return tag ? ranged({ tag }) : window()
 }
 
 /**
