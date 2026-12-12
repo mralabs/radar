@@ -103,7 +103,7 @@ export function buildDigest(result: CheckResult, now: Date): Digest {
   if (warnings.length > 0) {
     lines.push(
       '',
-      '### Checked without the GitHub API — versions from git tags, release dates unknown',
+      '### ⚠ Versions that involve git tags, not only the GitHub API',
       ...warnings.map(w => `- **${w.tool.name}**: ${w.warning}`)
     )
   }

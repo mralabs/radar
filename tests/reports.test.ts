@@ -761,6 +761,114 @@ describe('checkUpdates — version from the git fallback', () => {
     assert.strictEqual(versions.tools['tool-x'].history, undefined)
   })
 
+  const viaApi = (version: string, publishedAt: string | null = '2026-11-20T00:00:00Z') =>
+    async (): Promise<VersionResult> => ({ version, publishedAt, error: null })
+
+  it('marks a version accepted from git, in the record and in its history entry', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: '2.0.0', lastAnalyzedVersion: '2.0.0' } }
+    }
+
+    await checkUpdates(makeRegistry(), versions, {}, undefined, viaGit('3.0.0'))
+
+    assert.strictEqual(versions.tools['tool-x'].currentVersionSource, 'git')
+    assert.strictEqual(versions.tools['tool-x'].history?.[0].version, '3.0.0')
+    assert.strictEqual(versions.tools['tool-x'].history?.[0].source, 'git')
+  })
+
+  it('leaves an API record an API record when git merely repeats it', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: '1.0.0', lastAnalyzedVersion: '1.0.0' } }
+    }
+
+    await checkUpdates(makeRegistry(), versions, {}, undefined, viaGit('1.0.0'))
+
+    assert.strictEqual(versions.tools['tool-x'].currentVersionSource, undefined)
+  })
+
+  it('does not report a downgrade when the API returns and is behind the git record', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: '2.0.0', lastAnalyzedVersion: '2.0.0' } }
+    }
+    const registry = makeRegistry()
+    await checkUpdates(registry, versions, {}, undefined, viaGit('3.0.0'))
+    versions.tools['tool-x'].lastAnalyzedVersion = '3.0.0' // analyzed in the blocked session
+
+    const seen: Array<string | null> = []
+    const result = await checkUpdates(
+      registry, versions, {},
+      { onToolResult: (_t, res) => seen.push(res.version) },
+      viaApi('2.0.0')
+    )
+
+    assert.strictEqual(result.updates.length, 0)
+    assert.strictEqual(result.errors.length, 0)
+    assert.deepStrictEqual(result.upToDate.map(u => u.version), ['3.0.0'])
+    assert.match(result.warnings[0].warning, /latest release is 2\.0\.0, but 3\.0\.0 was recorded from git/)
+    assert.deepStrictEqual(seen, ['3.0.0'])
+    assert.strictEqual(versions.tools['tool-x'].currentVersion, '3.0.0')
+    assert.strictEqual(versions.tools['tool-x'].currentVersionSource, 'git')
+    assert.deepStrictEqual(versions.tools['tool-x'].history?.map(h => h.version), ['3.0.0'])
+  })
+
+  it('clears the git mark and fixes the date once the API confirms the version', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: '1.0.0', lastAnalyzedVersion: '1.0.0' } }
+    }
+    const registry = makeRegistry()
+    await checkUpdates(registry, versions, {}, undefined, viaGit('1.1.0'))
+
+    const result = await checkUpdates(registry, versions, {}, undefined, viaApi('1.1.0'))
+
+    assert.strictEqual(result.warnings.length, 0)
+    assert.strictEqual(result.updates.length, 1)
+    const data = versions.tools['tool-x']
+    assert.strictEqual(data.currentVersionSource, undefined)
+    assert.strictEqual(data.latestReleaseDate, '2026-11-20T00:00:00Z')
+    assert.deepStrictEqual(data.history?.[0], {
+      version: '1.1.0',
+      date: '2026-11-20T00:00:00Z',
+      type: 'minor',
+      breaking: false
+    })
+  })
+
+  it('treats a newer API version after a git record as a plain update', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: { 'tool-x': { currentVersion: '1.0.0', lastAnalyzedVersion: '1.0.0' } }
+    }
+    const registry = makeRegistry()
+    await checkUpdates(registry, versions, {}, undefined, viaGit('1.1.0'))
+
+    const result = await checkUpdates(registry, versions, {}, undefined, viaApi('1.2.0'))
+
+    assert.strictEqual(result.warnings.length, 0)
+    assert.strictEqual(result.updates[0].currentVersion, '1.2.0')
+    assert.strictEqual(versions.tools['tool-x'].currentVersionSource, undefined)
+  })
+
+  it('lets the API replace a git record it cannot be compared with, and re-anchors a git-only baseline', async () => {
+    const versions: Versions = { lastChecked: null, tools: {} }
+    const registry = makeRegistry()
+    // first sighting happened through git: baseline 1.4.0
+    await checkUpdates(registry, versions, {}, undefined, viaGit('1.4.0'))
+
+    const result = await checkUpdates(registry, versions, {}, undefined, viaApi('pkg@2.0.0'))
+
+    const data = versions.tools['tool-x']
+    assert.strictEqual(data.currentVersion, 'pkg@2.0.0')
+    assert.strictEqual(data.lastAnalyzedVersion, 'pkg@2.0.0')
+    assert.strictEqual(data.currentVersionSource, undefined)
+    assert.deepStrictEqual(data.history?.map(h => h.version), ['pkg@2.0.0'])
+    assert.strictEqual(result.updates.length, 0)
+    assert.match(result.warnings[0].warning, /not comparable — record replaced, tracking re-anchored/)
+  })
+
   it('lists git-checked tools in the digest', async () => {
     const versions: Versions = {
       lastChecked: null,
@@ -770,7 +878,7 @@ describe('checkUpdates — version from the git fallback', () => {
 
     const digest = buildDigest(result, new Date('2026-06-01T00:00:00Z'))
 
-    assert.ok(digest.body.includes('### Checked without the GitHub API'))
+    assert.ok(digest.body.includes('### ⚠ Versions that involve git tags'))
     assert.ok(digest.body.includes('- **Tool X**: version 1.0.0 read from git tags'))
   })
 })

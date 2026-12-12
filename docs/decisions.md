@@ -68,14 +68,22 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   an API-capable machine and a blocked one would then report the same
   "update" back and forth. Hence `fallbackAdvances`: a git-derived version
   is accepted only when it is the recorded one or provably newer; anything
-  else keeps the record and is reported as an error. For the same reason
+  else keeps the record and is reported as an error. The other direction
+  needs the same care (the pre-release review caught it missing): a version
+  accepted from git is marked `currentVersionSource: "git"`, and when the
+  API answers again with an OLDER version the record stands with a warning
+  instead of being reported as an update to a lower version — the tag git
+  saw is simply not the published latest release yet. The mark clears when
+  the API reports that version or a newer one. For the same reason
   tags that are not plain versions are an error rather than a `commit-<sha>`
   — the API would have named a tag there.
   Any API failure triggers it, not just 403: an anonymous rate limit is a
   403 too, and for a 5xx or a bad token git is still the better answer than
-  none. When neither the API nor git gets a network answer, git is switched
-  off for the rest of the run so a dead network does not cost a git timeout
-  per tool; an HTTP answer does not trip that, since the proxy blocks per
+  none. When neither the API nor git gets a network answer three times
+  before git has answered even once, git is switched off for the rest of the
+  run so a dead network does not cost a git timeout per tool (one failure is
+  not enough: a single deleted repo would turn the fallback off for the live
+  ones); an HTTP answer does not trip that, since the proxy blocks per
   repo.
   Changelogs: release notes exist only in the API. Without it radar reads
   `CHANGELOG.md`/`CHANGES.md` from `raw.githubusercontent.com`, then with a

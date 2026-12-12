@@ -115,7 +115,10 @@ Two ways an eval lies green. Both have already happened here:
   Every such result says so: `fallback` on the version, a `warning` on the
   check and the changelog. A git-derived version may replace the recorded
   one only when `fallbackAdvances` proves it the same or newer — otherwise
-  the record is kept and the tool is an error. git is best-effort like gh:
+  the record is kept and the tool is an error. A version accepted from git
+  is marked `currentVersionSource: "git"` in `versions.json`; an API answer
+  older than such a record keeps it with a warning and is never an update.
+  git is best-effort like gh:
   missing git or a timeout leaves the API error as the result. The spawn
   lives in `git.ts`; core sees only the injected `GitTransport`, and with
   none set (the default, and every test) behaves exactly as before

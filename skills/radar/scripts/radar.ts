@@ -219,9 +219,9 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
     log(RED, `Errors: ${result.errors.length}`)
   }
   if (result.warnings.length > 0) {
-    log(YELLOW, `Checked without the GitHub API: ${result.warnings.length}`)
+    log(YELLOW, `Version source warnings: ${result.warnings.length}`)
     for (const w of result.warnings) {
-      console.log(`  • ${w.tool.name}: ${w.warning}`)
+      console.log(`  ⚠ ${w.tool.name}: ${w.warning}`)
     }
   }
   console.log('')

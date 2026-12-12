@@ -97,10 +97,11 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
    radar release. Relay it and offer `init --workflow --force` — but the
    old pin keeps working, so never run it unasked, and drop the subject
    if the user passes.
-   Nothing to update but `.radar/report.md` exists? An earlier run (often
-   an unattended one) left its findings there. Say so, give the verdict
-   lines, and go to step 4 with those items — they may never have been
-   filed.
+   Nothing to update, but `.radar/report.md` exists and its last line
+   says filing is still open? An earlier run (usually an unattended one)
+   left findings nobody has decided on. Say so, give the verdict lines,
+   and go to step 4 with those items. Any other last line: the report is
+   history, leave it be.
 2. For each tool WITH an update: `radar.js changelog <id>`. For `web`
    tools it hands back the page URL and the range instead of the notes —
    radar machine-checks only the version string there. WebFetch the page
@@ -157,8 +158,10 @@ as well when any of these holds:
 - `.radar/config.json` has `"report": "file"`;
 - the user asks for the report in a file (a standing wish — "from now on"
   — is recorded as `"report": "file"`, silently, like `taskSink`);
-- nobody will read your reply: the run's instructions say it is scheduled
-  or unattended, or tell you to commit or open a PR with the results.
+- nobody will read your reply or answer a question: the run's
+  instructions say it is scheduled, automated or unattended. A user who
+  asks you to run radar and commit the result is still there — that is
+  not this case.
 
 Rules for the file:
 
@@ -172,13 +175,19 @@ Rules for the file:
   1.9.0`), the verdict, each item with the project fact it is grounded in
   and its next step, and what you actually read (release notes, a
   changelog file, a page you fetched). Copy every `⚠` line from the CLI
-  verbatim. End with a **Not analyzed** section — every tool with an
-  update you could not cover and why (check error, unreadable changelog)
-  — and one line saying whether anything was filed, and where.
-- **Unattended, nobody can say yes.** Step 4 files nothing; the report
-  says so, and the items wait there. In step 5, `mark-analyzed` only the
-  tools whose analysis is in the written file — a tool marked without a
-  written report is a finding lost.
+  verbatim, from `check` and from `changelog`. End with a **Not
+  analyzed** section — every tool with an update you could not cover and
+  why (check error, unreadable changelog).
+- **The last line is the filing status**, exactly one of: `Filing: open`
+  (nobody has been asked yet), `Filing: done — <where>`, `Filing:
+  declined`, or `Filing: nothing to file`. When step 4 gets its answer —
+  in this run or a later one — update that line; it is the one edit
+  allowed to a report you are not rewriting, and what keeps the next run
+  from offering the same items again.
+- **Unattended, nobody can say yes.** Step 4 files nothing and the last
+  line is `Filing: open`. In step 5, `mark-analyzed` only the tools whose
+  analysis is in the written file — a tool marked without a written
+  report is a finding lost.
 - When the run commits, the file goes in with the rest of `.radar/`, and
   the commit or PR text points at it instead of repeating it.
 

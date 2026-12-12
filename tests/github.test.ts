@@ -414,18 +414,41 @@ describe('getGitHubVersion — git fallback', () => {
     assert.deepStrictEqual(result, { version: null, publishedAt: null, error: `HTTP 403: ${BLOCKED}` })
   })
 
-  it('stops trying git for the run once neither the API nor git has network', async () => {
+  it('stops trying git once three repos in a row got no answer from the API or git', async () => {
     globalThis.fetch = (async () => {
       throw new TypeError('fetch failed')
     }) as typeof fetch
     const { git, calls } = fakeGit({ tags: null })
     setGitTransport(git)
 
-    await getGitHubVersion('o/one')
-    const second = await getGitHubVersion('o/two')
+    for (const repo of ['o/one', 'o/two', 'o/three']) await getGitHubVersion(repo)
+    const fourth = await getGitHubVersion('o/four')
 
-    assert.deepStrictEqual(calls, ['tags:o/one'])
-    assert.strictEqual(second.error, 'fetch failed')
+    assert.deepStrictEqual(calls, ['tags:o/one', 'tags:o/two', 'tags:o/three'])
+    assert.strictEqual(fourth.error, 'fetch failed')
+  })
+
+  it('never gives up on git after it has answered once — a dead repo is not a dead network', async () => {
+    globalThis.fetch = (async () => {
+      throw new TypeError('fetch failed')
+    }) as typeof fetch
+    const calls: string[] = []
+    setGitTransport({
+      async listRefs(repo) {
+        calls.push(repo)
+        return repo === 'o/alive' ? refs('v1.0.0') : null
+      },
+      async readFirstFile() {
+        return null
+      }
+    })
+
+    await getGitHubVersion('o/alive')
+    for (const repo of ['o/dead1', 'o/dead2', 'o/dead3', 'o/dead4']) await getGitHubVersion(repo)
+    const last = await getGitHubVersion('o/alive')
+
+    assert.strictEqual(last.version, '1.0.0')
+    assert.strictEqual(calls.length, 6)
   })
 
   it('keeps trying git per repo when the API answered — one blocked repo says nothing about the next', async () => {

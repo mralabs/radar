@@ -206,7 +206,8 @@ export async function checkUpdates(
 
     try {
       const result = await fetcher(tool)
-      const { version: currentVersion, publishedAt, error: apiError } = result
+      const { error: apiError } = result
+      let { version: currentVersion, publishedAt } = result
 
       // Update versions tracking
       if (!versions.tools[tool.id]) {
@@ -223,7 +224,42 @@ export async function checkUpdates(
         return
       }
 
-      const recorded = versions.tools[tool.id].currentVersion ?? null
+      const data = versions.tools[tool.id]
+      const recorded = data.currentVersion ?? null
+      const recordedViaGit = data.currentVersionSource === 'git'
+      // The record stays as it is (version, date, git mark) — see below
+      let keepRecord = false
+
+      if (!result.fallback && recordedViaGit && recorded && currentVersion !== recorded) {
+        if (fallbackAdvances(currentVersion, recorded)) {
+          // git ran ahead of the API: a tag that is not (yet) the published
+          // latest release. Going back to the API's version would report a
+          // downgrade as an update, so the record stands until the API
+          // catches up or passes it.
+          warnings.push({
+            tool,
+            warning:
+              `the GitHub API's latest release is ${currentVersion}, but ${recorded} was recorded from git ` +
+              'tags while the API was unavailable — keeping it; that tag is not the published latest release (yet).'
+          })
+          currentVersion = recorded
+          publishedAt = null
+          keepRecord = true
+        } else if (!fallbackAdvances(recorded, currentVersion)) {
+          // Not comparable at all: git guessed a version in a form the API
+          // never uses for this repo. The API wins, and an anchor that was
+          // only ever that guess moves with it.
+          data.history = data.history?.filter(h => !(h.source === 'git' && h.version === recorded))
+          const reanchored = data.lastAnalyzedVersion === recorded
+          if (reanchored) data.lastAnalyzedVersion = currentVersion
+          warnings.push({
+            tool,
+            warning:
+              `${recorded} had been recorded from git tags; the GitHub API reports ${currentVersion}, which is ` +
+              `not comparable — record replaced${reanchored ? ', tracking re-anchored at it; changes in between were not analyzed' : ''}.`
+          })
+        }
+      }
 
       if (result.fallback) {
         // A fallback that disagrees with the record is not an update — it
@@ -252,8 +288,25 @@ export async function checkUpdates(
       versions.tools[tool.id].currentVersion = currentVersion
       // The fallback knows no dates: for an unchanged version, keep the one
       // the API recorded rather than wiping it with null
-      if (!(result.fallback && recorded === currentVersion)) {
+      if (!keepRecord && !(result.fallback && recorded === currentVersion)) {
         versions.tools[tool.id].latestReleaseDate = publishedAt
+      }
+
+      // Remember where the version came from, so a later API answer can be
+      // told apart from a downgrade. A git read that merely repeats what an
+      // API recorded leaves the record an API record.
+      const viaGit = keepRecord || (result.fallback !== undefined && (recordedViaGit || recorded !== currentVersion))
+      if (viaGit) {
+        data.currentVersionSource = 'git'
+      } else {
+        delete data.currentVersionSource
+        // The API now vouches for a version git saw first: its history
+        // entry gets the real release date instead of the sighting time
+        const seen = data.history?.find(h => h.source === 'git' && h.version === currentVersion)
+        if (seen) {
+          if (publishedAt) seen.date = publishedAt
+          delete seen.source
+        }
       }
 
       if (apiError) {
@@ -264,7 +317,8 @@ export async function checkUpdates(
 
       // Append to version history if this is a new version
       if (currentVersion) {
-        appendVersionHistory(versions.tools[tool.id], currentVersion, publishedAt)
+        const entry = appendVersionHistory(versions.tools[tool.id], currentVersion, publishedAt)
+        if (entry && viaGit) entry.source = 'git'
       }
 
       const versionData = versions.tools[tool.id]
@@ -273,16 +327,20 @@ export async function checkUpdates(
       // First sighting: record a baseline so future diffs have an anchor.
       // Without this, a tool that is never analyzed reports "up to date"
       // forever (updates only fire against lastAnalyzedVersion).
+      // What was decided, which in the keep-the-record case is not what
+      // the source said
+      const reported: VersionResult = { ...result, version: currentVersion, publishedAt }
+
       if (!lastVersion) {
         versionData.lastAnalyzedVersion = currentVersion
         baselined.push({ tool, version: currentVersion })
-        callbacks?.onToolResult?.(tool, result, false, true)
+        callbacks?.onToolResult?.(tool, reported, false, true)
         return
       }
 
       const hasUpdate = currentVersion !== lastVersion
 
-      callbacks?.onToolResult?.(tool, result, hasUpdate)
+      callbacks?.onToolResult?.(tool, reported, hasUpdate)
 
       if (hasUpdate) {
         updates.push({

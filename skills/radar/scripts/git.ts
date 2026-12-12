@@ -37,9 +37,10 @@ export type GitExec = (args: string[], timeoutMs: number) => Promise<GitExecResu
  *
  * The two env vars are what keep a wrong or private repo from hanging the
  * run: GitHub answers an unknown repo with an auth challenge, and git would
- * otherwise ask for a password — on the terminal (GIT_TERMINAL_PROMPT) or
- * in a desktop dialog (GIT_ASKPASS, which a credential helper still
- * precedes, so a configured login keeps working).
+ * otherwise ask for a password — on the terminal (GIT_TERMINAL_PROMPT), in
+ * a desktop dialog (GIT_ASKPASS, which a credential helper still precedes,
+ * so a configured login keeps working; GCM_INTERACTIVE for Git Credential
+ * Manager) or through ssh (BatchMode).
  */
 export const execGit: GitExec = (args, timeoutMs) =>
   new Promise(resolve => {
@@ -51,7 +52,15 @@ export const execGit: GitExec = (args, timeoutMs) =>
         encoding: 'utf8',
         maxBuffer: 32 * 1024 * 1024,
         windowsHide: true,
-        env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: 'true' }
+        env: {
+          ...process.env,
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_ASKPASS: 'true',
+          GCM_INTERACTIVE: 'never',
+          // Only matters where a config rewrites https://github.com/ to ssh;
+          // a user's own ssh command is left alone
+          GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND ?? 'ssh -oBatchMode=yes'
+        }
       },
       // Missing git, a timeout and a non-zero exit all arrive as `error`
       (error, stdout) => resolve({ ok: !error, stdout: stdout ?? '' })

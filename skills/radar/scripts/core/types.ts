@@ -70,10 +70,17 @@ export interface VersionHistoryEntry {
   type: VersionChangeType
   breaking?: boolean
   highlights?: string[]
+  /** 'git' = seen in git tags only; its date is when radar saw it, not a release date */
+  source?: 'git'
 }
 
 export interface VersionData {
   currentVersion?: string | null
+  /**
+   * 'git' = currentVersion came from git tags because the API refused, and
+   * the API has not confirmed it since. Absent for anything an API reported.
+   */
+  currentVersionSource?: 'git'
   lastAnalyzedVersion?: string | null
   latestReleaseDate?: string | null
   lastChecked?: string

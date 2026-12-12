@@ -51,6 +51,11 @@ export interface GitTransport {
 let gitTransport: GitTransport | null = null
 /** Set once git could not reach GitHub at all — stop paying its timeout per tool */
 let gitUnreachable = false
+/** Failed git reads so far, counted only while git has never answered */
+let gitFailuresBeforeAnyAnswer = 0
+let gitHasAnswered = false
+/** One dead repo must not switch git off for the live ones after it */
+const GIT_UNREACHABLE_AFTER = 3
 
 /**
  * Install (or with null, remove) the git fallback. Unset, a failed API
@@ -59,6 +64,8 @@ let gitUnreachable = false
 export function setGitTransport(transport: GitTransport | null): void {
   gitTransport = transport
   gitUnreachable = false
+  gitFailuresBeforeAnyAnswer = 0
+  gitHasAnswered = false
 }
 
 /**
@@ -129,10 +136,15 @@ async function getVersionViaGit(repo: string, apiError: unknown): Promise<Versio
   const tags = await gitTransport.listRefs(repo, 'tags')
   if (tags === null) {
     // The API answered (403, 5xx) so the network is up: this repo is the
-    // problem. No answer from either side means no network — stop trying.
-    if (!(apiError instanceof HttpError)) gitUnreachable = true
+    // problem. No answer from either side, repeatedly and before git ever
+    // worked, means no network — stop trying.
+    if (!(apiError instanceof HttpError) && !gitHasAnswered) {
+      gitFailuresBeforeAnyAnswer++
+      if (gitFailuresBeforeAnyAnswer >= GIT_UNREACHABLE_AFTER) gitUnreachable = true
+    }
     return null
   }
+  gitHasAnswered = true
 
   const { version, tagCount } = pickLatestTag(tags)
   if (version) {
