@@ -215,7 +215,15 @@ export interface BaselineInfo {
 /** A tool that WAS checked, but by a weaker route than usual */
 export interface WarningInfo {
   tool: Tool
+  /** The whole warning, readable on its own */
   warning: string
+  /**
+   * Set on the plain "version read from git tags" warning: the version and
+   * the API error behind it. One refused API produces this warning for
+   * every GitHub tool, so output groups them by cause instead of repeating
+   * the cause on every line.
+   */
+  viaGit?: { version: string; apiError: string }
 }
 
 export interface CheckResult {

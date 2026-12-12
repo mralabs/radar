@@ -30,7 +30,8 @@ import {
   getVersionHistory,
   getBreakingChanges,
   formatVersion,
-  buildDigest
+  buildDigest,
+  groupWarnings
 } from './core/index.ts'
 import type { ToolType } from './core/index.ts'
 import { resolveGitHubToken } from './auth.ts'
@@ -220,8 +221,13 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
   }
   if (result.warnings.length > 0) {
     log(YELLOW, `Version source warnings: ${result.warnings.length}`)
-    for (const w of result.warnings) {
-      console.log(`  ⚠ ${w.tool.name}: ${w.warning}`)
+    for (const entry of groupWarnings(result.warnings)) {
+      if ('tools' in entry) {
+        console.log(`  ⚠ ${entry.cause}`)
+        for (const t of entry.tools) console.log(`      • ${t.name}: ${t.version}`)
+      } else {
+        console.log(`  ⚠ ${entry.tool.name}: ${entry.warning}`)
+      }
     }
   }
   console.log('')

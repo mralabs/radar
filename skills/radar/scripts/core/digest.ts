@@ -7,9 +7,46 @@
  */
 
 import { parseTaggedVersion } from './history.ts'
-import type { CheckResult, Digest, DigestAlert, PendingSince, UpdateInfo } from './types.ts'
+import type { CheckResult, Digest, DigestAlert, PendingSince, UpdateInfo, WarningInfo } from './types.ts'
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000
+
+export type WarningGroup =
+  | WarningInfo
+  | { cause: string; tools: Array<{ name: string; version: string }> }
+
+/**
+ * Check warnings, with the "version read from git tags" ones that share an
+ * API error folded into one entry: a refused API produces that warning for
+ * every GitHub tool, and the same long cause on each line buries the
+ * warnings that are different. Nothing is dropped — every tool and its
+ * version is still named — and a cause with a single tool stays as it was.
+ */
+export function groupWarnings(warnings: WarningInfo[]): WarningGroup[] {
+  const byCause = new Map<string, WarningInfo[]>()
+  for (const w of warnings) {
+    if (!w.viaGit) continue
+    byCause.set(w.viaGit.apiError, [...(byCause.get(w.viaGit.apiError) ?? []), w])
+  }
+
+  const out: WarningGroup[] = []
+  const done = new Set<string>()
+  for (const w of warnings) {
+    const group = w.viaGit ? byCause.get(w.viaGit.apiError) ?? [] : []
+    if (!w.viaGit || group.length < 2) {
+      out.push(w)
+    } else if (!done.has(w.viaGit.apiError)) {
+      done.add(w.viaGit.apiError)
+      out.push({
+        cause:
+          `GitHub API unavailable (${w.viaGit.apiError}) — ${group.length} versions were read from git tags ` +
+          'instead. Release dates unknown; a tag is not always a published release.',
+        tools: group.map(g => ({ name: g.tool.name, version: g.viaGit?.version ?? '' }))
+      })
+    }
+  }
+  return out
+}
 
 function weeksSince(date: string, now: Date): number | null {
   const then = Date.parse(date)
@@ -99,13 +136,15 @@ export function buildDigest(result: CheckResult, now: Date): Digest {
       ...result.errors.map(e => `- **${e.tool.name}**: ${e.error}`)
     )
   }
-  const warnings = result.warnings
-  if (warnings.length > 0) {
-    lines.push(
-      '',
-      '### ⚠ Versions that involve git tags, not only the GitHub API',
-      ...warnings.map(w => `- **${w.tool.name}**: ${w.warning}`)
-    )
+  if (result.warnings.length > 0) {
+    lines.push('', '### ⚠ Versions that involve git tags, not only the GitHub API')
+    for (const entry of groupWarnings(result.warnings)) {
+      if ('tools' in entry) {
+        lines.push(`- ${entry.cause}`, ...entry.tools.map(t => `  - **${t.name}**: ${t.version}`))
+      } else {
+        lines.push(`- **${entry.tool.name}**: ${entry.warning}`)
+      }
+    }
   }
   if (result.baselined.length > 0) {
     lines.push(

@@ -6,8 +6,8 @@ import { describe, it, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { checkUpdates, listTools, getChangelog, sliceChangelogSince, fallbackAdvances } from '../skills/radar/scripts/core/reports.ts'
 import { setGitTransport, type GitTransport, type GitAnchor } from '../skills/radar/scripts/core/api/github.ts'
-import { buildDigest } from '../skills/radar/scripts/core/digest.ts'
-import type { Registry, Versions, Tool, CheckResult, VersionResult } from '../skills/radar/scripts/core/types.ts'
+import { buildDigest, groupWarnings } from '../skills/radar/scripts/core/digest.ts'
+import type { Registry, Versions, Tool, CheckResult, VersionResult, WarningInfo } from '../skills/radar/scripts/core/types.ts'
 
 describe('listTools', () => {
   const registry: Registry = {
@@ -1240,5 +1240,49 @@ describe('getChangelog — GitHub API refused', () => {
 
     assert.strictEqual(result?.type, 'releases')
     assert.strictEqual(result?.error, 'fetch failed')
+  })
+})
+
+describe('groupWarnings', () => {
+  const tool = (name: string): Tool => ({
+    id: name.toLowerCase(), name, category: 'c', type: 'github', source: `o/${name}`, url: null, status: 'active'
+  })
+  const viaGit = (name: string, version: string, apiError: string): WarningInfo => ({
+    tool: tool(name),
+    warning: `version ${version} read from git tags — GitHub API unavailable (${apiError}). Release date unknown; a tag is not always a published release.`,
+    viaGit: { version, apiError }
+  })
+
+  it('states a shared API error once and still names every tool and version', () => {
+    const other: WarningInfo = { tool: tool('Odd'), warning: 'the GitHub API reports 1.0.0, record kept' }
+    const groups = groupWarnings([
+      viaGit('A', '1.0.0', 'HTTP 403: blocked'),
+      other,
+      viaGit('B', 'app-v2', 'HTTP 403: blocked'),
+      viaGit('C', '3.0.0', 'HTTP 401: Bad credentials')
+    ])
+
+    assert.strictEqual(groups.length, 3)
+    assert.deepStrictEqual(groups[0], {
+      cause:
+        'GitHub API unavailable (HTTP 403: blocked) — 2 versions were read from git tags instead. ' +
+        'Release dates unknown; a tag is not always a published release.',
+      tools: [{ name: 'A', version: '1.0.0' }, { name: 'B', version: 'app-v2' }]
+    })
+    // a different warning, and a cause with one tool, stay whole
+    assert.strictEqual(groups[1], other)
+    assert.strictEqual('warning' in groups[2] && groups[2].tool.name, 'C')
+  })
+
+  it('writes the grouped form into the digest', () => {
+    const result: CheckResult = {
+      updates: [], upToDate: [], baselined: [], errors: [],
+      warnings: [viaGit('A', '1.0.0', 'HTTP 403: blocked'), viaGit('B', '2.0.0', 'HTTP 403: blocked')]
+    }
+    const body = buildDigest(result, new Date('2026-12-12T00:00:00Z')).body
+
+    assert.strictEqual(body.split('HTTP 403: blocked').length - 1, 1)
+    assert.ok(body.includes('  - **A**: 1.0.0'))
+    assert.ok(body.includes('  - **B**: 2.0.0'))
   })
 })

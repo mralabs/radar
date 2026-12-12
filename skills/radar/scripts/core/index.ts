@@ -127,4 +127,5 @@ export {
 } from './history.ts'
 
 // Digest
-export { buildDigest } from './digest.ts'
+export { buildDigest, groupWarnings } from './digest.ts'
+export type { WarningGroup } from './digest.ts'

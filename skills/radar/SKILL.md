@@ -113,7 +113,12 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
    names) and the range. Fetch it; if you cannot, report that tool as not
    analyzed.
    Relay every `⚠` line — a changelog read "as a raw file" or "with git"
-   did not include GitHub release notes. A result of commits marked
+   did not include GitHub release notes. When the same cause (a refused
+   GitHub API) stands behind many of them, state that cause once, with
+   its text, and then say per tool only what differs: how it was read
+   (changelog file, commit subjects), and whether the range was cut or
+   the anchor not found. Repeating one long sentence under every tool
+   hides the warnings that are different. A result of commits marked
    "commit subjects read with git, NOT release notes" is the thinnest
    material radar hands over: try the URL it names first, analyze what
    the subjects do show, and say in the report that this tool was read

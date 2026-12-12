@@ -287,7 +287,8 @@ export async function checkUpdates(
           tool,
           warning:
             `version ${currentVersion} read from git tags — GitHub API unavailable ` +
-            `(${result.fallback.apiError}). Release date unknown; a tag is not always a published release.`
+            `(${result.fallback.apiError}). Release date unknown; a tag is not always a published release.`,
+          viaGit: { version: currentVersion, apiError: result.fallback.apiError }
         })
       }
 
