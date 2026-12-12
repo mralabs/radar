@@ -218,6 +218,13 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
   }
   if (result.errors.length > 0) {
     log(RED, `Errors: ${result.errors.length}`)
+    const waiting = result.errors.filter(e => e.pending)
+    if (waiting.length > 0) {
+      log(YELLOW, `Not checked today, but still waiting for analysis from an earlier check: ${waiting.length}`)
+      for (const e of waiting) {
+        console.log(`  • ${e.tool.name}: ${e.pending?.from} → ${e.pending?.to} (changelog ${e.tool.id})`)
+      }
+    }
   }
   if (result.warnings.length > 0) {
     log(YELLOW, `Version source warnings: ${result.warnings.length}`)

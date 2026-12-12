@@ -102,7 +102,12 @@ node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is ol
    left findings nobody has decided on. Say so, give the verdict lines,
    and go to step 4 with those items. Any other last line: the report is
    history, leave it be.
-2. For each tool WITH an update: `radar.js changelog <id>`. For `web`
+2. For each tool WITH an update: `radar.js changelog <id>`. Do the same
+   for every tool under "Not checked today, but still waiting for
+   analysis": its check failed this time, yet an earlier check recorded a
+   version nobody has analyzed, and that range is as much your work as
+   today's updates. If you cannot read it either, list the tool as not
+   analyzed — never leave it out because it showed up as an error. For `web`
    tools it hands back the page URL and the range instead of the notes —
    radar machine-checks only the version string there. WebFetch the page
    yourself and analyze that range; if the page shows nothing about those

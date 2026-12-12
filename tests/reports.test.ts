@@ -598,6 +598,37 @@ describe('checkUpdates change size and pending-since', () => {
   })
 })
 
+describe('checkUpdates — a failed check with an unanalyzed range', () => {
+  const tools: Tool[] = ['waiting', 'done', 'fresh'].map(id => ({
+    id, name: id, category: 'c', type: 'web', source: { url: `https://${id}.example/changelog` }, url: null, status: 'active'
+  }))
+  const reg: Registry = { version: '1', categories: {}, tools }
+  const failing = async (): Promise<VersionResult> => ({ version: null, publishedAt: null, error: 'fetch failed' })
+
+  it('says which errored tools still have a recorded range to analyze, and leaves their record alone', async () => {
+    const versions: Versions = {
+      lastChecked: null,
+      tools: {
+        waiting: { currentVersion: '0.105.0', lastAnalyzedVersion: '0.104.0' },
+        done: { currentVersion: '2.0.0', lastAnalyzedVersion: '2.0.0' }
+      }
+    }
+
+    const result = await checkUpdates(reg, versions, {}, undefined, failing)
+
+    assert.deepStrictEqual(
+      result.errors.map(e => [e.tool.id, e.pending ?? null]).sort(),
+      [['done', null], ['fresh', null], ['waiting', { from: '0.104.0', to: '0.105.0' }]]
+    )
+    assert.strictEqual(versions.tools.waiting.currentVersion, '0.105.0')
+    assert.strictEqual(versions.tools.waiting.lastAnalyzedVersion, '0.104.0')
+
+    const body = buildDigest(result, new Date('2026-12-12T00:00:00Z')).body
+    assert.ok(body.includes('- **waiting**: fetch failed — still waiting for analysis from an earlier check: 0.104.0 → 0.105.0'))
+    assert.ok(body.includes('- **done**: fetch failed\n') || body.endsWith('- **done**: fetch failed'))
+  })
+})
+
 describe('buildDigest', () => {
   const NOW = new Date('2026-12-02T07:00:00Z')
   const tool = (id: string): Tool => ({

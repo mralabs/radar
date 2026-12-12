@@ -21,6 +21,7 @@ import type {
   UpToDateInfo,
   BaselineInfo,
   ErrorInfo,
+  VersionData,
   WarningInfo,
   GitHubRelease,
   GitHubCommit
@@ -177,6 +178,17 @@ export function fallbackAdvances(recorded: string, seen: string): boolean {
 export type VersionFetcher = (tool: Tool, recorded: string | null) => Promise<VersionResult>
 
 /**
+ * The range a failed check leaves waiting: what an earlier check recorded
+ * beyond the last analyzed version. The record is untouched by the failure,
+ * so this is exactly what the last successful check reported as an update.
+ */
+function stillPending(data: VersionData | undefined): Pick<ErrorInfo, 'pending'> {
+  const from = data?.lastAnalyzedVersion
+  const to = data?.currentVersion
+  return from && to && from !== to ? { pending: { from, to } } : {}
+}
+
+/**
  * Check for updates across tracked tools
  *
  * Updates registry and versions data in place.
@@ -229,7 +241,7 @@ export async function checkUpdates(
       // A failed fetch (rate limit, network) must not wipe last-known state
       if (currentVersion === null) {
         versions.tools[tool.id].lastError = apiError ?? 'No version returned'
-        errors.push({ tool, error: apiError ?? 'No version returned' })
+        errors.push({ tool, error: apiError ?? 'No version returned', ...stillPending(versions.tools[tool.id]) })
         callbacks?.onToolResult?.(tool, result, false)
         return
       }
@@ -279,7 +291,7 @@ export async function checkUpdates(
             `GitHub API unavailable (${result.fallback.apiError}); git tags show ${currentVersion}, ` +
             `which is not a newer form of the recorded ${recorded} — state kept, not verified`
           versions.tools[tool.id].lastError = error
-          errors.push({ tool, error })
+          errors.push({ tool, error, ...stillPending(versions.tools[tool.id]) })
           callbacks?.onToolResult?.(tool, { version: null, publishedAt: null, error }, false)
           return
         }
@@ -366,7 +378,7 @@ export async function checkUpdates(
       }
     } catch (err) {
       const error = err instanceof Error ? err.message : 'Unknown error'
-      errors.push({ tool, error })
+      errors.push({ tool, error, ...stillPending(versions.tools[tool.id]) })
     }
   }
 

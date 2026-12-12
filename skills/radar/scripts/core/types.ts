@@ -204,6 +204,12 @@ export interface UpToDateInfo {
 export interface ErrorInfo {
   tool: Tool
   error: string
+  /**
+   * The check failed, but an earlier check had already recorded a version
+   * newer than the last analyzed one: that range is still waiting. Without
+   * this an errored tool looks like it has nothing to analyze.
+   */
+  pending?: { from: string; to: string }
 }
 
 /** Tool seen for the first time: baseline recorded, tracking starts now */

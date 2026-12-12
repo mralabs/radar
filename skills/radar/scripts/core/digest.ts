@@ -133,7 +133,11 @@ export function buildDigest(result: CheckResult, now: Date): Digest {
     lines.push(
       '',
       '### ⚠ Check errors — these tools are not being tracked',
-      ...result.errors.map(e => `- **${e.tool.name}**: ${e.error}`)
+      ...result.errors.map(
+        e =>
+          `- **${e.tool.name}**: ${e.error}` +
+          (e.pending ? ` — still waiting for analysis from an earlier check: ${e.pending.from} → ${e.pending.to}` : '')
+      )
     )
   }
   if (result.warnings.length > 0) {
