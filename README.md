@@ -19,6 +19,9 @@ Claude Code, Codex, Cursor, Gemini CLI, Copilot, Antigravity.
 /plugin install radar@mralabs
 ```
 
+On Claude Code ≥ 2.1.337 you can skip the marketplace and install straight
+from this repo: `/plugin install mralabs/radar`.
+
 **Any agent** — via the GitHub CLI:
 
 ```bash
@@ -93,11 +96,15 @@ committing until you re-pin (`init --workflow --force`, which also drops
 alert once, then only new ones.
 
 Want the analysis automated too? The installed `.github/workflows/radar.yml`
-ends with a commented-out job step running
-[claude-code-action](https://github.com/anthropics/claude-code-action) that
-reads the updates and comments its analysis on the digest issue. Uncomment
-it, add an `ANTHROPIC_API_KEY` repo secret, and pin the action to a
-reviewed commit SHA (same supply-chain policy as the rest of the workflow).
+ends with commented-out steps running
+[claude-code-action](https://github.com/anthropics/claude-code-action):
+it analyzes the updates and the analysis is commented on the digest issue.
+Uncomment them, add an `ANTHROPIC_API_KEY` repo secret, and pin the action
+to a reviewed commit SHA (same supply-chain policy as the rest of the
+workflow). The skill comes from radar at the same pinned commit, not from a
+marketplace. The agent gets no GitHub write access and only the radar
+commands the analysis needs, because changelogs are text from outside your
+repo.
 
 ## Data layout (in the consuming repo)
 

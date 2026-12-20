@@ -663,8 +663,8 @@ async function cmdInit(args: string[]): Promise<void> {
         )
       }
       const workflow = readFileSync(join(TEMPLATES_DIR, 'radar.yml'), 'utf8')
-        .replace('__RADAR_SHA__', pin.sha)
-        .replace('__RADAR_TAG__', pin.tag)
+        .replaceAll('__RADAR_SHA__', pin.sha)
+        .replaceAll('__RADAR_TAG__', pin.tag)
       mkdirSync(wfDir, { recursive: true })
       writeFileSync(wfPath, workflow)
       log(GREEN, `Installed weekly check workflow: ${wfPath}`)
