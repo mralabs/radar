@@ -118,10 +118,11 @@ CI never commits. `.radar/` changes only when you commit it after a local
 `/radar` run, so the weekly check cannot conflict with your checkout; the
 workflow asks for `contents: read`. Version history is recorded by local
 checks only, so a tool you rarely check locally shows its pending age as a
-lower bound (`≥`). The installed workflow is two `uses:` lines running the
-radar composite action pinned to a commit SHA — nothing floating executes
-in your CI, and Dependabot's `github-actions` ecosystem will PR pin
-updates if enabled. Upgrading from a 0.7.x pin: the old action keeps
+lower bound: `pending since <date> or earlier (≥ N weeks)`, or `known for
+under a week` while that date is under a week old. The installed workflow
+is two `uses:` lines running the radar composite action pinned to a commit
+SHA — nothing floating executes in your CI, and Dependabot's
+`github-actions` ecosystem will PR pin updates if enabled. Upgrading from a 0.7.x pin: the old action keeps
 committing until you re-pin (`init --workflow --force`, which also drops
 `contents: write`); the first run of the new action comments every active
 alert once, then only new ones.

@@ -7,7 +7,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,9 +29,18 @@ function radarWithTags(tags: Array<{ name: string; sha: string }>, ...args: stri
     cwd,
     encoding: 'utf8',
     // a token set skips the gh lookup; the fake fetch never checks it
-    env: { ...process.env, GITHUB_TOKEN: 'test-token', RADAR_FAKE_TAGS: JSON.stringify(api) }
+    env: {
+      ...process.env,
+      GITHUB_TOKEN: 'test-token',
+      RADAR_FAKE_TAGS: JSON.stringify(api),
+      RADAR_FAKE_FETCH_LOG: join(cwd, 'fetch.log')
+    }
   })
 }
+
+/** The URLs the fake fetch answered in this test's runs */
+const fetched = (): string[] =>
+  existsSync(join(cwd, 'fetch.log')) ? readFileSync(join(cwd, 'fetch.log'), 'utf8').split('\n').filter(Boolean) : []
 
 /** The weekly workflow as `init --workflow` writes it, pinned at `tag` */
 function writeWorkflow(sha: string, tag: string): void {
@@ -84,6 +93,8 @@ describe('init on a fresh repo', () => {
     assert.equal(res.status, 0, res.stderr)
     assert.match(res.stdout, /No tools tracked yet/)
     assert.doesNotMatch(res.stdout, /Weekly workflow pins/)
+    // silence must come from comparing the pin, not from a lookup that never ran
+    assert.deepEqual(fetched(), ['https://api.github.com/repos/mralabs/radar/tags?per_page=100'])
   })
 
   it('list on the empty registry gives the same add hint as check', () => {

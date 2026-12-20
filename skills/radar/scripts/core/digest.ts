@@ -91,7 +91,8 @@ function buildSummary(updates: UpdateInfo[], now: Date): string {
 function pendingLine(u: UpdateInfo, now: Date): string {
   const age = datedAge(u.pendingSince, now)
   const since = u.pendingSince && age
-    ? `pending since ${u.pendingSince.exact ? '' : '≥ '}${u.pendingSince.date.slice(0, 10)} (${formatAge(age)})`
+    // A lower-bound date: the wait began then or earlier ("≥ <date>" read as "on or after")
+    ? `pending since ${u.pendingSince.date.slice(0, 10)}${u.pendingSince.exact ? '' : ' or earlier'} (${formatAge(age)})`
     : 'pending since: unknown'
   return `- **${u.tool.name}**: ${u.lastVersion} → ${u.currentVersion} · ${u.change} · ${since}`
 }

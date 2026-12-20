@@ -674,7 +674,7 @@ describe('buildDigest', () => {
     result.updates = [{ ...mixed().updates[1], pendingSince: { date: '2026-11-30T00:00:00Z', exact: false } }]
     const digest = buildDigest(result, NOW)
     assert.strictEqual(digest.summary, '1 tool pending, oldest known for under a week')
-    assert.ok(digest.body.includes('· minor · pending since ≥ 2026-11-30 (known for under a week)'), digest.body)
+    assert.ok(digest.body.includes('· minor · pending since 2026-11-30 or earlier (known for under a week)'), digest.body)
     assert.ok(!digest.body.includes('≥ under a week'))
   })
 
@@ -693,7 +693,7 @@ describe('buildDigest', () => {
   it('lists every update with its size and age, every error and every baselined tool', () => {
     const { body } = buildDigest(mixed(), NOW)
     assert.ok(body.includes('- **Name ts**: 6.0.3 → 7.0.1 · major · pending since 2026-08-26 (14 weeks)'))
-    assert.ok(body.includes('- **Name bun**: bun-v1.3.14 → bun-v1.4.5 · minor · pending since ≥ 2026-11-04 (≥ 4 weeks)'))
+    assert.ok(body.includes('- **Name bun**: bun-v1.3.14 → bun-v1.4.5 · minor · pending since 2026-11-04 or earlier (≥ 4 weeks)'))
     assert.ok(body.includes('- **Name skills**: commit-38a2ff8 → commit-83021e2 · unknown · pending since: unknown'))
     assert.ok(body.includes('· prerelease · pending since 2026-11-30 (under a week)'))
     assert.ok(body.includes('- **Name pat**: 1.0.0 → 1.0.1 · patch'))
