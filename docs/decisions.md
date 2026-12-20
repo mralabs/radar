@@ -166,6 +166,19 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   `tests/dotenv.test.ts` runs the CLI from a repo whose `.env` sets a
   token and an unrelated key and checks that neither reaches the process.
 
+  node reads no `.env` unless asked to. bun does: it loads `.env`,
+  `.env.{NODE_ENV}` and `.env.local` from the cwd before any script runs,
+  so removing radar's own loader alone left the same leak on the other
+  supported runtime (found in the review of this change). The off switch
+  is `--no-env-file`, added in bun 1.3.3 (release notes, 2025-11-21).
+  radar.js cannot turn it off from inside: by the time it runs, bun has
+  already filled `process.env`. So every bun command radar documents
+  (SKILL.md, README) carries the flag, the usage lines the CLI prints
+  under bun carry it too (`RUNTIME` in radar.ts), and the bun floor is
+  1.3.3. The CI bun job runs the CLI from a dir with a `.env` both ways:
+  without the flag the file's keys arrive, which proves the check can see
+  a leak, and with it neither the token nor the other key does.
+
 ## `web` source: pattern matching order
 
   A custom `pattern` is matched against the stripped text first and the raw

@@ -15,8 +15,13 @@ All data lives in the consuming repo under `.radar/` (git-tracked JSON).
 Run every command from the repo root.
 
 ```bash
-node <skill-dir>/scripts/radar.js <command>  # or `bun` — needed if node is older than 22.18
+node <skill-dir>/scripts/radar.js <command>
+# node older than 22.18: bun 1.3.3 or newer, always with --no-env-file
+bun --no-env-file <skill-dir>/scripts/radar.js <command>
 ```
+
+Never drop `--no-env-file` under bun: without it bun loads the repo's
+`.env` into radar, a token there included.
 
 ## First use in a repo: `/radar init`
 
@@ -229,8 +234,9 @@ Rules for the file:
   `init --workflow`; only then is the dir safe to remove.
 - GitHub API is rate-limited (60/h anonymous). Radar authenticates from
   `GITHUB_TOKEN`/`GH_TOKEN`, or falls back to `gh auth token` when neither
-  is set. It never reads a `.env` file: a token kept there must be
-  exported to reach radar. If checks error, run `radar.js rate-limit` —
+  is set. It never reads a `.env` file (under bun only with
+  `--no-env-file`): a token kept there must be exported to reach radar.
+  If checks error, run `radar.js rate-limit` —
   it shows the current quota and whether the run is authenticated at all.
 - Where the GitHub API is refused outright (a cloud session whose proxy
   allows `api.github.com` only for its own repos answers 403), radar reads

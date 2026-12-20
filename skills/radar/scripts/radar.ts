@@ -50,8 +50,13 @@ const __dirname = dirname(fileURLToPath(import.meta.url))
  * CLI runs under node and bun, and it is reached either through the radar.js
  * launcher or by pointing a runtime straight at radar.ts. Printing a command
  * the reader cannot paste back is the whole failure this avoids.
+ *
+ * Under bun the printed command carries `--no-env-file`, the flag SKILL.md
+ * runs it with: bun loads the cwd's .env into the process unless told not to
+ * (docs/decisions.md, "No `.env` loading"), so a pasted `bun radar.js` would
+ * bring the user's secrets back in.
  */
-const RUNTIME = basename(process.argv[0] ?? 'node')
+const RUNTIME = basename(process.argv[0] ?? 'node') + (process.versions.bun ? ' --no-env-file' : '')
 const ENTRY = basename(process.argv[1] ?? 'radar.js')
 const TEMPLATES_DIR = join(__dirname, '..', 'templates')
 const RADAR_DIR = join(process.cwd(), '.radar')

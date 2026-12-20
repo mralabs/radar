@@ -12,7 +12,7 @@
 import { describe, it, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -45,7 +45,10 @@ function rateLimit(env: Record<string, string> = {}): { status: number | null; s
       ...env
     }
   })
-  return { status: res.status, stderr: res.stderr, probe: JSON.parse(readFileSync(join(cwd, 'probe.json'), 'utf8')) }
+  const log = join(cwd, 'probe.json')
+  // no probe file means the CLI never reached its API call; its stderr says why
+  assert.ok(existsSync(log), `the CLI made no API call (exit ${res.status}):\n${res.stderr}`)
+  return { status: res.status, stderr: res.stderr, probe: JSON.parse(readFileSync(log, 'utf8')) }
 }
 
 describe('a .env file in the consuming repo', () => {

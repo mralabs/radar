@@ -91,4 +91,24 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-      - run: "bun skills/radar/scripts/radar.js help | grep -q 'Usage: bun radar.js'"
+      - run: "bun --no-env-file skills/radar/scripts/radar.js help | grep -q 'Usage: bun --no-env-file radar.js'"
+      - name: bun with --no-env-file keeps the cwd's .env out of radar
+        # bun loads a .env by itself (docs/decisions.md, "No `.env` loading").
+        # Network-free: env-probe.ts answers the one API call, gh is a stub.
+        run: |
+          repo="$RUNNER_TEMP/dotenv"
+          mkdir -p "$repo/bin"
+          printf '#!/bin/sh\nexit 1\n' > "$repo/bin/gh"
+          chmod +x "$repo/bin/gh"
+          printf 'GITHUB_TOKEN=dotenv-token\nRADAR_DOTENV_SECRET=hunter2\n' > "$repo/.env"
+          probe() {
+            rm -f "$repo/probe.json"
+            (cd "$repo" && env -u GITHUB_TOKEN -u GH_TOKEN PATH="$repo/bin:$PATH" \
+              RADAR_PROBE_LOG="$repo/probe.json" RADAR_PROBE_KEYS=GITHUB_TOKEN,RADAR_DOTENV_SECRET \
+              bun "$@" --preload "$GITHUB_WORKSPACE/tests/fixtures/env-probe.ts" \
+              "$GITHUB_WORKSPACE/skills/radar/scripts/radar.js" rate-limit >/dev/null)
+            cat "$repo/probe.json"
+          }
+          # control: without the flag the keys arrive, so this check can see a leak
+          probe | grep -q '"RADAR_DOTENV_SECRET":"hunter2"'
+          probe --no-env-file | grep -qxF '{"authorization":null,"env":{"GITHUB_TOKEN":null,"RADAR_DOTENV_SECRET":null}}'

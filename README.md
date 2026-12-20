@@ -12,8 +12,9 @@ Claude Code, Codex, Cursor, Gemini CLI, Copilot, Antigravity.
 
 ## Install
 
-Radar runs on your machine, inside a repo: it needs [bun](https://bun.sh)
-or Node ≥ 22.18, whichever is already installed. Find your app below.
+Radar runs on your machine, inside a repo: it needs Node ≥ 22.18 or
+[bun](https://bun.sh) ≥ 1.3.3, whichever is already installed. Under bun it
+runs as `bun --no-env-file`, so bun does not load the repo's `.env`. Find your app below.
 
 | You use | Install |
 |---|---|
@@ -155,7 +156,8 @@ To lift the anonymous 60 req/h GitHub API limit, set `GITHUB_TOKEN` (or
 `GH_TOKEN`). With neither set, radar falls back to `gh auth token`, so a
 machine already logged in to the gh CLI is authenticated without any setup —
 and stays anonymous if gh is missing or logged out. radar does not read a
-`.env` file: export the variable in the shell or CI job that runs it.
+`.env` file: export the variable in the shell or CI job that runs it. bun
+reads one by itself, which is why radar runs as `bun --no-env-file`.
 
 When the GitHub API refuses anyway — the rate limit, or a sandbox whose
 proxy blocks `api.github.com` (Claude cloud sessions do, for every repo not

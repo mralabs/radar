@@ -101,10 +101,12 @@ Two ways an eval lies green. Both have already happened here:
 - **Never read a token from a file.** `.radar/config.json` is git-tracked by
   design, so a secret must not be configurable there. The resolution order is
   `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token --hostname github.com`, and an
-  empty var counts as unset. No `.env` loading either (`docs/decisions.md`).
-  The gh step is a best-effort shortcut, not a dependency: missing gh,
-  logged-out gh, a GHES-only login, or a hung call (3s timeout) all fall
-  through to anonymous 60 req/h — no command may require it to succeed. It lives in `auth.ts`, never in `core/`: core stays
+  empty var counts as unset. No `.env` loading either, and every bun
+  invocation radar documents or prints carries `--no-env-file` (bun ≥ 1.3.3)
+  (`docs/decisions.md`). The gh step is a best-effort shortcut, not a
+  dependency: missing gh, logged-out gh, a GHES-only login, or a hung call
+  (3s timeout) all fall through to anonymous 60 req/h — no command may
+  require it to succeed. It lives in `auth.ts`, never in `core/`: core stays
   subprocess-free and deterministic. `auth.ts` takes its gh runner as a
   defaulted parameter so `tests/auth.test.ts` can fake every branch without
   spawning anything.
