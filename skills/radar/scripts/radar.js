@@ -18,6 +18,7 @@
 var MIN_MAJOR = 22
 var MIN_MINOR = 18
 
+// keep in step with BUN_FLOOR in bun-floor.ts, which radar.js cannot import
 var BUN_FLOOR = '1.3.3'
 
 function runtimeTooOld() {

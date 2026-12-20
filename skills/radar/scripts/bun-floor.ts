@@ -12,6 +12,7 @@
  * like auth.ts, and tests import it without starting the CLI.
  */
 
+// keep in step with BUN_FLOOR in radar.js, which names it in the node-floor hint
 export const BUN_FLOOR = '1.3.3'
 
 /**
