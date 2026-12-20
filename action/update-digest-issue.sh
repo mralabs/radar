@@ -47,7 +47,15 @@ fi
 KEYS=$(jq -r '[.digest.alerts[].key] | join(" ")' "$JSON")
 BODY=$(printf '%s\n\n<!-- radar-alerts: %s -->' "$(jq -r '.digest.body' "$JSON")" "$KEYS")
 
-gh label create radar --color 1D76DB --description "radar ecosystem updates" --force
+# Create the label only when missing: --force would reset the colour and
+# description of a `radar` label the user already has. Any other failure
+# still stops the run.
+if ! LABEL_ERR=$(gh label create radar --color 1D76DB --description "radar ecosystem updates" 2>&1 >/dev/null); then
+  case "$LABEL_ERR" in
+    *"already exists"*) ;;
+    *) printf '%s\n' "$LABEL_ERR" >&2; exit 1 ;;
+  esac
+fi
 
 # One rolling digest issue: reuse the open one, reopen a closed one (only
 # when there is something to report — checked above), create only if none

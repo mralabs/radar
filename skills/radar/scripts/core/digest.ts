@@ -54,9 +54,15 @@ function weeksSince(date: string, now: Date): number | null {
   return Math.max(0, Math.floor((now.getTime() - then) / WEEK_MS))
 }
 
-function formatAge(weeks: number): string {
-  if (weeks === 0) return 'under a week'
-  return weeks === 1 ? '1 week' : `${weeks} weeks`
+/**
+ * An age in weeks. A lower bound reads "≥ N weeks" — except under a week,
+ * where "≥ under a week" bounds nothing and reads wrong: what is known
+ * there is only that the date on record is under a week old.
+ */
+function formatAge(age: { weeks: number; exact: boolean }): string {
+  const span = age.weeks === 0 ? 'under a week' : age.weeks === 1 ? '1 week' : `${age.weeks} weeks`
+  if (age.exact) return span
+  return age.weeks === 0 ? 'known for under a week' : `≥ ${span}`
 }
 
 /** Dated pending entries only; a date that does not parse counts as unknown */
@@ -78,14 +84,14 @@ function buildSummary(updates: UpdateInfo[], now: Date): string {
 
   // Oldest by weeks; a lower bound there means "at least that old"
   const oldest = dated.reduce((a, b) => (b.weeks > a.weeks || (b.weeks === a.weeks && !b.exact) ? b : a))
-  const age = `oldest for ${oldest.exact ? '' : '≥ '}${formatAge(oldest.weeks)}`
+  const age = oldest.weeks === 0 && !oldest.exact ? `oldest ${formatAge(oldest)}` : `oldest for ${formatAge(oldest)}`
   return unknown > 0 ? `${count}, ${age}, age unknown for ${unknown}` : `${count}, ${age}`
 }
 
 function pendingLine(u: UpdateInfo, now: Date): string {
   const age = datedAge(u.pendingSince, now)
   const since = u.pendingSince && age
-    ? `pending since ${u.pendingSince.exact ? '' : '≥ '}${u.pendingSince.date.slice(0, 10)} (${age.exact ? '' : '≥ '}${formatAge(age.weeks)})`
+    ? `pending since ${u.pendingSince.exact ? '' : '≥ '}${u.pendingSince.date.slice(0, 10)} (${formatAge(age)})`
     : 'pending since: unknown'
   return `- **${u.tool.name}**: ${u.lastVersion} → ${u.currentVersion} · ${u.change} · ${since}`
 }

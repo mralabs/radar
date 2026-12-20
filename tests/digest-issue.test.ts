@@ -13,11 +13,13 @@ import { fileURLToPath } from 'node:url'
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'action', 'update-digest-issue.sh')
 
-// State: issues/<n>/{state,title,body,labels,comments} plus a log of writes.
+// State: issues/<n>/{state,title,body,labels,comments}, labels/<name>/{color,description}
+// plus a log of issue writes.
 // `issue list` hands the real jq the --jq filter, newest issue first, as gh does.
 const STUB_GH = `#!/usr/bin/env bash
 st=$GHSTATE
 flag() { f=$1; shift; while [ $# -gt 0 ]; do [ "$1" = "$f" ] && { printf '%s' "$2"; return; }; shift; done; }
+has() { f=$1; shift; for a; do [ "$a" = "$f" ] && return 0; done; return 1; }
 i=$st/issues/$3
 case "$1 $2" in
   "issue list")
@@ -27,7 +29,14 @@ case "$1 $2" in
       [ "$(cat "$d/state")" = "$want" ] && grep -qx radar "$d/labels" || continue
       jq -n --argjson number "$n" --rawfile title "$d/title" --rawfile body "$d/body" '{number: $number, title: $title, body: $body}'
     done | jq -rs "$(flag --jq "$@")"; exit 0;;
-  "label create") exit 0;;
+  "label create")
+    # gh 2.97's own refusal text; --force overwrites, as gh does
+    if [ -f "$st/fail-label" ]; then echo "HTTP 403: Resource not accessible by integration" >&2; exit 1; fi
+    l=$st/labels/$3
+    if [ -d "$l" ] && ! has --force "$@"; then
+      echo "label with name \"$3\" already exists; use \`--force\` to update its color and description" >&2; exit 1
+    fi
+    mkdir -p "$l"; flag --color "$@" > "$l/color"; flag --description "$@" > "$l/description"; exit 0;;
   "issue reopen") echo open > "$i/state"; echo reopen >> "$st/log";;
   "issue create")
     n=$(( $(ls "$st/issues" | wc -l) + 1 )); i=$st/issues/$n; mkdir -p "$i"
@@ -184,6 +193,38 @@ describe('update-digest-issue.sh', () => {
     close(1)
     assert.deepStrictEqual(run(payload([], false)).calls, [])
     assert.deepStrictEqual(run(payload([TS])).calls, ['reopen', 'edit'])
+  })
+
+  describe('the radar label', () => {
+    const label = (file: string): string => readFileSync(join(state, 'labels', 'radar', file), 'utf8')
+
+    it('creates it when the repo has none', () => {
+      const r = run(payload([TS]))
+      assert.strictEqual(r.status, 0, r.stderr)
+      assert.deepStrictEqual([label('color'), label('description')], ['1D76DB', 'radar ecosystem updates'])
+    })
+
+    it('leaves the colour and description of an existing one as the user set them', () => {
+      mkdirSync(join(state, 'labels', 'radar'), { recursive: true })
+      writeFileSync(join(state, 'labels', 'radar', 'color'), 'FF00AA')
+      writeFileSync(join(state, 'labels', 'radar', 'description'), 'Our own triage label')
+      const r = run(payload([TS]))
+      assert.strictEqual(r.status, 0, r.stderr)
+      assert.deepStrictEqual(r.calls, ['create'], 'the digest is still filed')
+      assert.deepStrictEqual([label('color'), label('description')], ['FF00AA', 'Our own triage label'])
+      // and on the next week's run too
+      assert.strictEqual(run(payload([TS, NV])).status, 0)
+      assert.strictEqual(label('color'), 'FF00AA')
+    })
+
+    it('stops the run on any other label failure, before touching an issue', () => {
+      writeFileSync(join(state, 'fail-label'), '')
+      const r = run(payload([TS]))
+      assert.notStrictEqual(r.status, 0)
+      assert.match(r.stderr, /HTTP 403/)
+      assert.deepStrictEqual(r.calls, [])
+      assert.strictEqual(issueCount(), 0)
+    })
   })
 
   describe('only ever touches an issue radar created', () => {

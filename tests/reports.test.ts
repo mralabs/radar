@@ -667,6 +667,23 @@ describe('buildDigest', () => {
     assert.strictEqual(buildDigest(result, NOW).summary, '1 tool pending, oldest for ≥ 4 weeks')
   })
 
+  // Live 0.8.0 digest read "oldest for ≥ under a week": a lower bound under a
+  // week bounds nothing, so it says what is known instead
+  it('words a lower-bound age under a week without a bound sign', () => {
+    const result = empty()
+    result.updates = [{ ...mixed().updates[1], pendingSince: { date: '2026-11-30T00:00:00Z', exact: false } }]
+    const digest = buildDigest(result, NOW)
+    assert.strictEqual(digest.summary, '1 tool pending, oldest known for under a week')
+    assert.ok(digest.body.includes('· minor · pending since ≥ 2026-11-30 (known for under a week)'), digest.body)
+    assert.ok(!digest.body.includes('≥ under a week'))
+  })
+
+  it('keeps "under a week" for an exact age', () => {
+    const result = empty()
+    result.updates = [mixed().updates[3]]
+    assert.strictEqual(buildDigest(result, NOW).summary, '1 tool pending, oldest for under a week')
+  })
+
   it('says "age unknown" when no update has a date', () => {
     const result = empty()
     result.updates = [mixed().updates[2]]

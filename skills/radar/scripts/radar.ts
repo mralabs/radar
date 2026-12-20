@@ -148,6 +148,11 @@ function getArg(args: string[], flag: string): string | null {
   return idx !== -1 && args[idx + 1] ? args[idx + 1] : null
 }
 
+/** How to start tracking, for every command that meets an empty registry */
+function printAddHint(): void {
+  console.log(`  Add one with \`${RUNTIME} ${ENTRY} add <type> <source> --category <category>\`.`)
+}
+
 /** Marks a result line whose version came from git tags, not the API */
 function viaGit(res: { fallback?: unknown }): string {
   return res.fallback ? ` ${YELLOW}(via git — API unavailable)${NC}` : ''
@@ -174,7 +179,7 @@ async function cmdCheckUpdates(args: string[]): Promise<void> {
 
   if (registry.tools.length === 0) {
     log(YELLOW, 'No tools tracked yet — nothing to check.')
-    console.log(`  Add one with \`${RUNTIME} ${ENTRY} add <type> <source> --category <category>\`.`)
+    printAddHint()
     console.log('')
     await printSelfPinNotice()
     return
@@ -278,6 +283,11 @@ function cmdListTools(args: string[]): void {
   console.log('')
   log(BLUE, `Tracked Tools (${result.totalTools})`)
   console.log('')
+  if (registry.tools.length === 0) {
+    printAddHint()
+    console.log('')
+    return
+  }
 
   for (const group of result.groups) {
     log(YELLOW, `${group.categoryName}:`)
