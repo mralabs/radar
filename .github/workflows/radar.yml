@@ -30,4 +30,4 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: mralabs/radar@faf62c1538fb2afcf2ec289f81ba8202867c0f9f # v0.9.5
+      - uses: mralabs/radar@33f2558b225e19e20250df819b8eba82f6670a1a # v0.9.6
