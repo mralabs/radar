@@ -12,7 +12,20 @@ Claude Code, Codex, Cursor, Gemini CLI, Copilot, Antigravity.
 
 ## Install
 
-**Claude Code** — as a plugin (central install, per-project enable):
+Radar runs on your machine, inside a repo: it needs [bun](https://bun.sh)
+or Node ≥ 22.18, whichever is already installed. Find your app below.
+
+| You use | Install |
+|---|---|
+| Claude Code (terminal) | Plugin, see [Claude Code](#claude-code) |
+| Claude Code in the Claude desktop app | Same plugin, from the app's menu, see [Claude Code](#claude-code) |
+| Codex (CLI or desktop app) | `gh skill install mralabs/radar radar --agent codex` |
+| Cursor, Gemini CLI, GitHub Copilot, OpenCode | `gh skill install mralabs/radar radar --agent <agent>`, see [Other agents](#other-agents) |
+| An app that runs Claude Code or Codex for you | Install for the agent it runs, see [Apps that run agents](#apps-that-run-agents) |
+
+### Claude Code
+
+In the terminal:
 
 ```
 /plugin marketplace add mralabs/claude-plugins
@@ -22,36 +35,54 @@ Claude Code, Codex, Cursor, Gemini CLI, Copilot, Antigravity.
 On Claude Code ≥ 2.1.337 you can skip the marketplace and install straight
 from this repo: `/plugin install mralabs/radar`.
 
-**Any agent** — via the GitHub CLI:
+In the Claude desktop app's Code tab, click **+** next to the prompt box
+and open **Plugins** (or **Customize** in the sidebar). Local desktop
+sessions read the same `~/.claude` as the terminal, so a plugin you
+installed there is already available. Plugins installed at user or local
+scope don't reach cloud sessions, and WSL sessions have no plugins.
+
+### Other agents
+
+Through the GitHub CLI, for any host of the
+[Agent Skills spec](https://agentskills.io):
 
 ```bash
-gh skill install mralabs/radar radar                       # interactive — pick your agent
-```
-
-Or target an agent directly — the skill works anywhere the
-[Agent Skills spec](https://agentskills.io) does (45+ hosts):
-
-```bash
-gh skill install mralabs/radar radar --agent claude-code
+gh skill install mralabs/radar radar                       # interactive, pick your agent
 gh skill install mralabs/radar radar --agent codex
-gh skill install mralabs/radar radar --agent opencode
 gh skill install mralabs/radar radar --agent cursor
 gh skill install mralabs/radar radar --agent gemini-cli
 gh skill install mralabs/radar radar --agent github-copilot
-# …plus Amp, Goose, Windsurf, Warp, Cline, Junie and more:
+gh skill install mralabs/radar radar --agent opencode
+gh skill install mralabs/radar radar --agent claude-code   # skill only, no plugin
+# …plus Antigravity, Amp, Goose, Windsurf, Warp, Cline, Junie and more:
 # gh skill install --help for the full list
 ```
 
-Default scope is the current repo; add `--scope user` to install globally.
+Default scope is the current repo; add `--scope user` to install for every
+repo. In a repo, Codex, Cursor, Gemini CLI, Copilot and OpenCode all read
+`.agents/skills/`, so one install there serves all of them. The Codex
+desktop app uses the same skills as the Codex CLI.
 
-Requires `gh` ≥ 2.90 (the release that introduced `gh skill`); ≥ 2.106 recommended, which fixes [GHSA-q2rq-2r2v-2jm5](https://github.com/cli/cli/security/advisories/GHSA-q2rq-2r2v-2jm5) (`gh skill update` could install a same-named skill from a different repository). The bundled CLI runs on [bun](https://bun.sh)
-or plain Node ≥ 22.18 — whichever is already installed.
-No `gh`? Cloning this repo's `skills/radar/` into your agent's skills
+Requires `gh` ≥ 2.90 (the release that introduced `gh skill`); ≥ 2.106 recommended, which fixes [GHSA-q2rq-2r2v-2jm5](https://github.com/cli/cli/security/advisories/GHSA-q2rq-2r2v-2jm5) (`gh skill update` could install a same-named skill from a different repository).
+No `gh`? Copying this repo's `skills/radar/` into your agent's skills
 directory works the same.
+
+### Apps that run agents
+
+Some desktop apps start Claude Code or Codex for you, often several at
+once. Install radar for the agent the app runs (above) and its sessions
+pick it up.
+One exception: if the app is set to use its own home or config folder for
+the agent, a user-scope install lands where it can't see it. Install into
+the repo instead (the default scope).
+
+Not supported: uploading radar as a skill to claude.ai chat. It needs a
+local repo for `.radar/` and node or bun to run.
 
 ## Use
 
-In any repo:
+In any repo, ask your agent to run radar, or use the shortcut your app
+offers: `/radar` in Claude Code, `$radar` in Codex.
 
 ```
 /radar init      # creates .radar/ (git-tracked), proposes what to track
