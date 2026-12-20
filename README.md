@@ -14,7 +14,8 @@ Claude Code, Codex, Cursor, Gemini CLI, Copilot, Antigravity.
 
 Radar runs on your machine, inside a repo: it needs Node ≥ 22.18 or
 [bun](https://bun.sh) ≥ 1.3.3, whichever is already installed. Under bun it
-runs as `bun --no-env-file`, so bun does not load the repo's `.env`. Find your app below.
+runs as `bun --no-env-file`, so bun does not load the repo's `.env`; older
+bun ignores that flag, so radar refuses it. Find your app below.
 
 | You use | Install |
 |---|---|

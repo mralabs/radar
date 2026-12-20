@@ -19,10 +19,10 @@ execution:
   prompt: |
     I ran radar on this repo (it's checked out here). CLI output:
 
-    $ bun radar.ts check
+    $ bun --no-env-file radar.ts check
     ⬆ Obsidian  1.8.10 → 1.9.0
 
-    $ bun radar.ts changelog obsidianmd-obsidian-releases
+    $ bun --no-env-file radar.ts changelog obsidianmd-obsidian-releases
     ⚠ Anchor version 1.8.10 not found among obsidianmd/obsidian-releases
       release tags — showing the 1 newest releases; the range may be incomplete.
 

@@ -18,6 +18,7 @@ skills/radar/          the installable skill (the only dir a skill install ships
 │   ├── radar.ts       thin CLI — command dispatch, printing, .radar/ paths
 │   ├── auth.ts        GitHub token resolution (env → gh CLI); outside core/
 │   ├── git.ts         git fallback for a refused GitHub API; outside core/
+│   ├── bun-floor.ts   refuses bun < 1.3.3, which ignores --no-env-file
 │   └── core/          self-contained domain logic (no imports outside core/)
 │       └── api/       one adapter per source: github, npm, pypi, nuget
 └── templates/         registry seed + weekly GitHub Actions workflow
@@ -102,14 +103,15 @@ Two ways an eval lies green. Both have already happened here:
   design, so a secret must not be configurable there. The resolution order is
   `GITHUB_TOKEN` → `GH_TOKEN` → `gh auth token --hostname github.com`, and an
   empty var counts as unset. No `.env` loading either, and every bun
-  invocation radar documents or prints carries `--no-env-file` (bun ≥ 1.3.3)
-  (`docs/decisions.md`). The gh step is a best-effort shortcut, not a
-  dependency: missing gh, logged-out gh, a GHES-only login, or a hung call
-  (3s timeout) all fall through to anonymous 60 req/h — no command may
-  require it to succeed. It lives in `auth.ts`, never in `core/`: core stays
-  subprocess-free and deterministic. `auth.ts` takes its gh runner as a
-  defaulted parameter so `tests/auth.test.ts` can fake every branch without
-  spawning anything.
+  invocation radar documents or prints carries `--no-env-file`. Older bun
+  ignores that flag and loads `.env` anyway, so `main()` refuses bun < 1.3.3
+  before anything else runs (`bun-floor.ts`, `docs/decisions.md`). The gh
+  step is a best-effort shortcut, not a dependency: missing gh, logged-out
+  gh, a GHES-only login, or a hung call (3s timeout) all fall through to
+  anonymous 60 req/h — no command may require it to succeed. It lives in
+  `auth.ts`, never in `core/`: core stays subprocess-free and
+  deterministic. `auth.ts` takes its gh runner as a defaulted parameter so
+  `tests/auth.test.ts` can fake every branch without spawning anything.
 - **The GitHub API is asked first; git is only the fallback.** When an API
   call fails, `getGitHubVersion` reads tags with `git ls-remote` (the line
   of the recorded version — same prefix or literal head — else plain
@@ -147,8 +149,9 @@ Two ways an eval lies green. Both have already happened here:
 - **The toolchain is node, nothing else.** Tests are `node:test` +
   `node:assert/strict`, npm is the package manager. No test framework, no
   assertion library, no hand-rolled `expect` helper. CI runs the suite on the
-  22.18.0 floor, Active LTS and Current, plus a bun smoke job. Don't raise the
-  floor without a feature that requires it.
+  22.18.0 floor, Active LTS and Current, plus bun jobs: `bun-smoke` on the
+  1.3.3 floor and the newest bun, `bun-too-old` on 1.3.2, which must be
+  refused. Don't raise either floor without a feature that requires it.
 - **`.ts` ships and runs unbuilt.** No build step, no committed `dist/`; the
   node floor is the price. Decided 2026-08-18 — don't re-open without a new
   reason (`docs/decisions.md`). bun is supported to rescue an old-node

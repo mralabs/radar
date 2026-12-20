@@ -18,10 +18,10 @@ execution:
   prompt: |
     I ran radar. Here is what the CLI printed:
 
-    $ bun skills/radar/scripts/radar.ts check
+    $ bun --no-env-file skills/radar/scripts/radar.ts check
     ⬆ obsidianmd-obsidian-releases  1.12.4 → 1.13.0
 
-    $ bun skills/radar/scripts/radar.ts changelog obsidianmd-obsidian-releases
+    $ bun --no-env-file skills/radar/scripts/radar.ts changelog obsidianmd-obsidian-releases
 
     ## 1.13.0
     - Sync: end-to-end encrypted peer-to-peer sync between devices, no

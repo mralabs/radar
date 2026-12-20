@@ -83,14 +83,25 @@ jobs:
             exit 1
           fi
           node skills/radar/scripts/radar.js help 2>&1 | grep -q 'radar needs node >= 22.18'
+          # the way out it offers must be a bun command that keeps .env out
+          node skills/radar/scripts/radar.js help 2>&1 \
+            | grep -qxF "      bun --no-env-file $GITHUB_WORKSPACE/skills/radar/scripts/radar.js help"
 
   bun-smoke:
     # bun is no longer part of the dev toolchain, but SKILL.md still offers it
-    # as a runtime — so that claim stays verified instead of assumed.
+    # as a runtime — so that claim stays verified instead of assumed. 1.3.3 is
+    # the floor radar enforces (the first bun with --no-env-file, see
+    # docs/decisions.md): this row proves the floor itself is not refused and
+    # keeps .env out; the latest row gives early warning on newer bun.
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        bun: ['latest', '1.3.3']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ matrix.bun }}
       - run: "bun --no-env-file skills/radar/scripts/radar.js help | grep -q 'Usage: bun --no-env-file radar.js'"
       - name: bun with --no-env-file keeps the cwd's .env out of radar
         # bun loads a .env by itself (docs/decisions.md, "No `.env` loading").
@@ -112,3 +123,38 @@ jobs:
           # control: without the flag the keys arrive, so this check can see a leak
           probe | grep -q '"RADAR_DOTENV_SECRET":"hunter2"'
           probe --no-env-file | grep -qxF '{"authorization":null,"env":{"GITHUB_TOKEN":null,"RADAR_DOTENV_SECRET":null}}'
+
+  bun-too-old:
+    # bun before 1.3.3 does not know --no-env-file and skips it without a
+    # word, so it loads .env even when run the documented way. radar.ts
+    # refuses such a bun before anything else (bun-floor.ts). Like
+    # too-old-node, no other job can see a regression here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.3.2
+      - name: bun 1.3.2 loads .env despite --no-env-file (why the floor exists)
+        # If this ever fails, the floor's reason changed, not its safety:
+        # revisit docs/decisions.md, "No `.env` loading".
+        run: |
+          dir="$RUNNER_TEMP/old-bun"
+          mkdir -p "$dir"
+          printf 'RADAR_DOTENV_SECRET=hunter2\n' > "$dir/.env"
+          printf 'console.log(process.env.RADAR_DOTENV_SECRET || "unset")\n' > "$dir/probe.js"
+          got=$(cd "$dir" && env -u RADAR_DOTENV_SECRET bun --no-env-file probe.js)
+          echo "bun $(bun --version) with --no-env-file sees: $got"
+          test "$got" = hunter2
+      - name: radar refuses bun 1.3.2, even for help
+        run: |
+          rc=0
+          out=$(bun --no-env-file skills/radar/scripts/radar.js help 2>&1) || rc=$?
+          printf '%s\n' "$out"
+          if [ "$rc" -ne 1 ]; then
+            echo "expected exit 1 on bun 1.3.2, got $rc" >&2; exit 1
+          fi
+          printf '%s\n' "$out" | grep -qF 'radar needs bun >= 1.3.3 — this is bun 1.3.2.'
+          if printf '%s\n' "$out" | grep -q 'Usage:'; then
+            echo "radar ran its command on a refused bun" >&2; exit 1
+          fi

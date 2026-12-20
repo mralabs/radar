@@ -16,10 +16,10 @@ execution:
   prompt: |
     I ran radar on our repo. Here is what the CLI printed:
 
-    $ bun skills/radar/scripts/radar.ts check
+    $ bun --no-env-file skills/radar/scripts/radar.ts check
     ⬆ claude-code  v2.1.180 → v2.1.212
 
-    $ bun skills/radar/scripts/radar.ts changelog claude-code
+    $ bun --no-env-file skills/radar/scripts/radar.ts changelog claude-code
     ⚠ Anchor version v2.1.180 not found among github release tags —
       showing the 5 newest releases; the range may be incomplete.
 

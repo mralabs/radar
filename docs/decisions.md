@@ -179,6 +179,30 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   without the flag the file's keys arrive, which proves the check can see
   a leak, and with it neither the token nor the other key does.
 
+  The floor is enforced, not only stated: `main()` in radar.ts refuses a
+  bun older than 1.3.3 before it reads a token, calls the API or spawns
+  git (`bun-floor.ts`). Older bun does not reject `--no-env-file`, it
+  skips it and loads `.env` as usual, so a user who copies the documented
+  command onto bun 1.3.2 is exactly as exposed as one who leaves the flag
+  out. Read from bun's source at tag `bun-v1.3.2`: `src/cli/Arguments.zig`
+  has no `--no-env-file` param (at `bun-v1.3.3` it is line 45, read at
+  line 616), and `src/deps/zig-clap/clap/streaming.zig` lines 88-97 go on
+  parsing after an unrecognized long flag, warning only when
+  `warn_on_unrecognized_flag` is set, which defaults to `false` (line 2)
+  and a plain `bun` run does not turn on. The `bun-too-old` CI job turns
+  that reading into a measurement: on 1.3.2 the flag lets a `.env` key
+  through, and radar refuses to run.
+
+  Refused, not warned: by the time radar runs, bun has filled
+  `process.env` from `.env`, so a warning followed by a normal run would
+  send a `GITHUB_TOKEN` from that file to the API and hand every other
+  key to the git children. Nothing leaves the process before the check.
+  The check sits in radar.ts, not radar.js, because radar.ts can be run
+  directly. A version string that does not parse is let through, as
+  radar.js does for node: refusing there could block a runtime that
+  works, and no such bun version is known. radar does not try to detect
+  a bun ≥ 1.3.3 run without the flag.
+
 ## `web` source: pattern matching order
 
   A custom `pattern` is matched against the stripped text first and the raw
