@@ -18,16 +18,33 @@
 var MIN_MAJOR = 22
 var MIN_MINOR = 18
 
+var BUN_FLOOR = '1.3.3'
+
 function runtimeTooOld() {
-  // bun runs TypeScript at any version. It also reports a process.versions.node
-  // compatibility string, which can sit below the floor — testing that would
-  // reject a runtime that works perfectly.
+  // bun's own floor (1.3.3, the first with --no-env-file) is checked in
+  // radar.ts, which can be run without this file. bun also reports a
+  // process.versions.node compatibility string, which can sit below the node
+  // floor — testing that would reject a runtime that works perfectly.
   if (process.versions.bun) return false
   var parts = String(process.versions.node).split('.')
   var major = Number(parts[0])
   var minor = Number(parts[1])
   if (!isFinite(major) || !isFinite(minor)) return false
   return major < MIN_MAJOR || (major === MIN_MAJOR && minor < MIN_MINOR)
+}
+
+// A word the shell reads back unchanged, else the word in single quotes
+function shellWord(word) {
+  if (/^[A-Za-z0-9_@%+=:,.\/-]+$/.test(word)) return word
+  return "'" + word.replace(/'/g, "'\\''") + "'"
+}
+
+// The command just run, as bun has to run it: without --no-env-file bun loads
+// the cwd's .env into radar (docs/decisions.md, "No `.env` loading")
+function bunCommand() {
+  var words = ['bun', '--no-env-file'].concat(process.argv.slice(1))
+  for (var i = 2; i < words.length; i++) words[i] = shellWord(words[i])
+  return words.join(' ')
 }
 
 if (runtimeTooOld()) {
@@ -38,7 +55,8 @@ if (runtimeTooOld()) {
   console.error('')
   console.error('Either of these fixes it:')
   console.error('  * upgrade node — 22 is Maintenance LTS, 24 is Active LTS')
-  console.error('  * or run the same command with bun, which has no version floor')
+  console.error('  * or use bun ' + BUN_FLOOR + ' or newer, with this command:')
+  console.error('      ' + bunCommand())
   process.exit(1)
 }
 

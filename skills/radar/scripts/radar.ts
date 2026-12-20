@@ -36,6 +36,7 @@ import {
 import type { ToolType } from './core/index.ts'
 import { resolveGitHubToken } from './auth.ts'
 import { createGitTransport } from './git.ts'
+import { bunTooOld, bunTooOldMessage } from './bun-floor.ts'
 
 // ─────────────────────────────────────────────────────────────
 // Paths — all data lives in the consuming repo's .radar/ dir
@@ -660,6 +661,16 @@ async function cmdInit(args: string[]): Promise<void> {
 // ─────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
+  // First, before any token is read, request made or git child spawned: an
+  // old bun has loaded .env into this process despite --no-env-file, and
+  // nothing of it may leave (bun-floor.ts). radar.ts can be the entry point
+  // itself, so this cannot live in radar.js.
+  const bun = process.versions.bun
+  if (bun && bunTooOld(bun)) {
+    fail(bunTooOldMessage(bun))
+    return
+  }
+
   // Resolve the GitHub token — env vars first, then the gh CLI
   initGitHubToken()
 
