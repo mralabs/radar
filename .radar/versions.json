@@ -1,11 +1,17 @@
 {
-  "lastChecked": "2026-12-02T09:49:03.445Z",
+  "lastChecked": "2026-12-20T19:19:47.820Z",
   "tools": {
     "dependabot-dependabot-core": {
-      "lastChecked": "2026-12-02T09:48:53.864Z",
-      "currentVersion": "0.407.0",
-      "latestReleaseDate": "2026-11-30T16:07:00Z",
+      "lastChecked": "2026-12-20T19:19:47.173Z",
+      "currentVersion": "0.409.0",
+      "latestReleaseDate": "2026-12-14T21:41:42Z",
       "history": [
+        {
+          "version": "0.409.0",
+          "date": "2026-12-14T21:41:42Z",
+          "type": "minor",
+          "breaking": false
+        },
         {
           "version": "0.407.0",
           "date": "2026-11-30T16:07:00Z",
@@ -109,14 +115,20 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "0.407.0",
-      "lastAnalyzedDate": "2026-12-02T09:49:03.174Z"
+      "lastAnalyzedVersion": "0.409.0",
+      "lastAnalyzedDate": "2026-12-20T19:19:22.946Z"
     },
     "renovatebot-renovate": {
-      "lastChecked": "2026-12-02T09:48:53.806Z",
-      "currentVersion": "45.11.2",
-      "latestReleaseDate": "2026-12-01T23:50:00Z",
+      "lastChecked": "2026-12-20T19:19:47.186Z",
+      "currentVersion": "45.44.5",
+      "latestReleaseDate": "2026-12-20T06:39:13Z",
       "history": [
+        {
+          "version": "45.44.5",
+          "date": "2026-12-20T06:39:13Z",
+          "type": "minor",
+          "breaking": false
+        },
         {
           "version": "45.11.2",
           "date": "2026-12-01T23:50:00Z",
@@ -250,14 +262,20 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "45.11.2",
-      "lastAnalyzedDate": "2026-12-02T09:49:03.082Z"
+      "lastAnalyzedVersion": "45.44.5",
+      "lastAnalyzedDate": "2026-12-20T19:19:23.051Z"
     },
     "claude-code": {
-      "lastChecked": "2026-12-02T09:48:53.896Z",
-      "currentVersion": "2.1.334",
-      "latestReleaseDate": "2026-12-01T22:12:28Z",
+      "lastChecked": "2026-12-20T19:19:47.231Z",
+      "currentVersion": "2.1.353",
+      "latestReleaseDate": "2026-12-18T20:34:55Z",
       "history": [
+        {
+          "version": "2.1.353",
+          "date": "2026-12-18T20:34:55Z",
+          "type": "patch",
+          "breaking": false
+        },
         {
           "version": "2.1.334",
           "date": "2026-12-01T22:12:28Z",
@@ -385,14 +403,20 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "2.1.334",
-      "lastAnalyzedDate": "2026-12-02T09:49:02.773Z"
+      "lastAnalyzedVersion": "2.1.353",
+      "lastAnalyzedDate": "2026-12-20T19:19:23.405Z"
     },
     "microsoft-typescript": {
-      "lastChecked": "2026-12-02T09:48:53.839Z",
-      "currentVersion": "7.0.2",
-      "latestReleaseDate": "2026-08-20T18:09:49Z",
+      "lastChecked": "2026-12-20T19:19:47.257Z",
+      "currentVersion": "7.1.2",
+      "latestReleaseDate": "2026-12-17T21:13:38Z",
       "history": [
+        {
+          "version": "7.1.2",
+          "date": "2026-12-17T21:13:38Z",
+          "type": "minor",
+          "breaking": false
+        },
         {
           "version": "7.0.2",
           "date": "2026-08-20T18:09:49Z",
@@ -406,14 +430,20 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "7.0.2",
-      "lastAnalyzedDate": "2026-12-02T09:49:03.267Z"
+      "lastAnalyzedVersion": "7.1.2",
+      "lastAnalyzedDate": "2026-12-20T19:19:23.514Z"
     },
     "oven-sh-bun": {
-      "lastChecked": "2026-12-02T09:48:53.812Z",
-      "currentVersion": "bun-v1.4.5",
-      "latestReleaseDate": "2026-11-19T08:47:28Z",
+      "lastChecked": "2026-12-20T19:19:47.184Z",
+      "currentVersion": "bun-v1.5.0",
+      "latestReleaseDate": "2026-12-18T22:02:22Z",
       "history": [
+        {
+          "version": "bun-v1.5.0",
+          "date": "2026-12-18T22:02:22Z",
+          "type": "unknown",
+          "breaking": false
+        },
         {
           "version": "bun-v1.4.5",
           "date": "2026-11-19T08:47:28Z",
@@ -451,14 +481,20 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "bun-v1.4.5",
-      "lastAnalyzedDate": "2026-12-02T09:49:02.979Z"
+      "lastAnalyzedVersion": "bun-v1.5.0",
+      "lastAnalyzedDate": "2026-12-20T19:19:23.169Z"
     },
     "github-cli": {
-      "lastChecked": "2026-12-02T09:48:53.783Z",
-      "currentVersion": "2.106.0",
-      "latestReleaseDate": "2026-11-25T22:48:46Z",
+      "lastChecked": "2026-12-20T19:19:47.183Z",
+      "currentVersion": "2.108.0",
+      "latestReleaseDate": "2026-12-16T21:45:37Z",
       "history": [
+        {
+          "version": "2.108.0",
+          "date": "2026-12-16T21:45:37Z",
+          "type": "minor",
+          "breaking": false
+        },
         {
           "version": "2.106.0",
           "date": "2026-11-25T22:48:46Z",
@@ -526,11 +562,11 @@
           "breaking": false
         }
       ],
-      "lastAnalyzedVersion": "2.106.0",
-      "lastAnalyzedDate": "2026-12-02T09:49:02.865Z"
+      "lastAnalyzedVersion": "2.108.0",
+      "lastAnalyzedDate": "2026-12-20T19:19:23.283Z"
     },
     "lilydjwg-nvchecker": {
-      "lastChecked": "2026-12-02T09:48:54.243Z",
+      "lastChecked": "2026-12-20T19:19:47.569Z",
       "currentVersion": "2.22",
       "latestReleaseDate": null,
       "history": [
@@ -551,7 +587,7 @@
       "lastAnalyzedDate": "2026-12-02T09:49:03.445Z"
     },
     "agentskills-agentskills": {
-      "lastChecked": "2026-12-02T09:48:54.713Z",
+      "lastChecked": "2026-12-20T19:19:47.820Z",
       "currentVersion": "commit-83021e2",
       "latestReleaseDate": "2026-11-04T19:47:24Z",
       "history": [
