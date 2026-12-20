@@ -88,46 +88,6 @@ function fail(message: string): void {
 }
 
 /**
- * Load .env file if exists (zero-dependency implementation)
- */
-function loadEnvFile(): void {
-  // Check project root for .env
-  const envPath = join(process.cwd(), '.env')
-  if (!existsSync(envPath)) return
-
-  try {
-    const content = readFileSync(envPath, 'utf8')
-    const lines = content.split('\n')
-
-    for (const line of lines) {
-      // Skip comments and empty lines
-      const trimmed = line.trim()
-      if (!trimmed || trimmed.startsWith('#')) continue
-
-      // Parse KEY=VALUE
-      const match = trimmed.match(/^([^=]+)=(.*)$/)
-      if (match) {
-        const key = match[1].trim()
-        let value = match[2].trim()
-
-        // Remove quotes if present
-        if ((value.startsWith('"') && value.endsWith('"')) ||
-            (value.startsWith("'") && value.endsWith("'"))) {
-          value = value.slice(1, -1)
-        }
-
-        // Only set if not already in environment
-        if (!process.env[key]) {
-          process.env[key] = value
-        }
-      }
-    }
-  } catch {
-    // Silently ignore errors
-  }
-}
-
-/**
  * Initialize the GitHub token for this run.
  *
  * Resolution order and its rationale live in auth.ts.
@@ -695,9 +655,6 @@ async function cmdInit(args: string[]): Promise<void> {
 // ─────────────────────────────────────────────────────────────
 
 async function main(): Promise<void> {
-  // Load .env file if exists
-  loadEnvFile()
-
   // Resolve the GitHub token — env vars first, then the gh CLI
   initGitHubToken()
 

@@ -145,6 +145,27 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   findings would exist nowhere. The file is the agent's work, so the rules
   live in SKILL.md and are covered by the `report-file` eval, not a unit test.
 
+## No `.env` loading
+
+  Until 0.9.6 the CLI read `<cwd>/.env` of the consuming repo at startup
+  and copied every `KEY=VALUE` into `process.env` that was not already
+  set, swallowing any error. It was there since 0.1.0 and documented
+  nowhere. It was removed in 0.9.7, without a replacement flag:
+
+  - A `GITHUB_TOKEN` in `.env` was picked up silently, which is a token
+    read from a file. The rule is env var, then gh, nothing else.
+  - Every other secret in that file (database passwords, API keys for
+    unrelated services) entered radar's process, and through `git.ts`,
+    which spawns git with `...process.env`, every git child process.
+    radar needs none of them.
+  - A parse or read error was ignored, so a user could not tell whether
+    their `.env` had been used.
+
+  A user who kept the token in `.env` exports it instead (`export
+  GITHUB_TOKEN=...`, or the CI job's `env:`), or logs in to gh.
+  `tests/dotenv.test.ts` runs the CLI from a repo whose `.env` sets a
+  token and an unrelated key and checks that neither reaches the process.
+
 ## `web` source: pattern matching order
 
   A custom `pattern` is matched against the stripped text first and the raw

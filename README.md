@@ -154,7 +154,8 @@ you, or the next agent, once the run's PR is merged.
 To lift the anonymous 60 req/h GitHub API limit, set `GITHUB_TOKEN` (or
 `GH_TOKEN`). With neither set, radar falls back to `gh auth token`, so a
 machine already logged in to the gh CLI is authenticated without any setup —
-and stays anonymous if gh is missing or logged out.
+and stays anonymous if gh is missing or logged out. radar does not read a
+`.env` file: export the variable in the shell or CI job that runs it.
 
 When the GitHub API refuses anyway — the rate limit, or a sandbox whose
 proxy blocks `api.github.com` (Claude cloud sessions do, for every repo not

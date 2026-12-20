@@ -229,8 +229,9 @@ Rules for the file:
   `init --workflow`; only then is the dir safe to remove.
 - GitHub API is rate-limited (60/h anonymous). Radar authenticates from
   `GITHUB_TOKEN`/`GH_TOKEN`, or falls back to `gh auth token` when neither
-  is set. If checks error, run `radar.js rate-limit` — it shows the current
-  quota and whether the run is authenticated at all.
+  is set. It never reads a `.env` file: a token kept there must be
+  exported to reach radar. If checks error, run `radar.js rate-limit` —
+  it shows the current quota and whether the run is authenticated at all.
 - Where the GitHub API is refused outright (a cloud session whose proxy
   allows `api.github.com` only for its own repos answers 403), radar reads
   versions from git tags instead and marks them `(via git — API

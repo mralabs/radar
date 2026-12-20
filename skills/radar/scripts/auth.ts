@@ -69,8 +69,10 @@ export function ghAuthToken(run: GhRunner = runGh): string | null {
  * Resolve the GitHub token: GITHUB_TOKEN, then GH_TOKEN, then the gh CLI.
  *
  * Never from files — .radar/config.json is git-tracked by design, so a secret
- * must not be configurable there. Asking gh for its own token is neither a file
- * read nor a configured source; it reuses a login the user already performed.
+ * must not be configurable there, and the consuming repo's .env is not read
+ * at all (docs/decisions.md, "No `.env` loading"). Asking gh for its own
+ * token is neither a file read nor a configured source; it reuses a login
+ * the user already performed.
  *
  * Falsy beats nullish here: `export GITHUB_TOKEN=` is common in CI shells, and
  * an empty var should fall through to the next source rather than win and
