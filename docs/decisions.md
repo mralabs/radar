@@ -160,3 +160,26 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   dropped, but only when it is actually the one being dropped: beside a
   `source.pattern` that IS in effect it changes nothing, and failing there
   would break a working entry every week.
+
+## No AI agent in the weekly workflow
+
+  Until 0.9.4 the workflow template ended with a commented-out
+  claude-code-action step for automated analysis. It never worked (it did
+  not install the skill), and the pre-release review of an attempt to make
+  it work showed it cannot be made safe by configuration alone:
+
+  - The agent reads changelogs, which is text written by third parties.
+  - In the prompt-driven mode, claude-code-action starts Claude with
+    `--permission-mode auto`, which approves edits anywhere in the
+    workspace. An `--allowedTools` list then grants, it does not restrict:
+    an injected instruction can rewrite radar's own scripts and run them
+    through the very rule that allows the CLI.
+  - The action puts the job's GitHub token into Claude's environment, and
+    the report would go verbatim to a public issue under the bot's name.
+
+  A safe version needs a deny-by-default permission mode, a separate
+  analysis job without write permissions, a scrubbed environment, a report
+  outside the tracked tree, and the digest issue number from the action.
+  That is a design of its own, not a template comment. Analysis stays
+  local (`/radar`), where a person reads the result before anything is
+  filed. `tests/template.test.ts` keeps the template agent-free.

@@ -36,7 +36,7 @@ On Claude Code ≥ 2.1.337 you can skip the marketplace and install straight
 from this repo: `/plugin install mralabs/radar`.
 
 In the Claude desktop app's Code tab, click **+** next to the prompt box
-and open **Plugins** (or **Customize** in the sidebar). Local desktop
+and choose **Add plugins** (or **Plugins → Browse plugins**). Local desktop
 sessions read the same `~/.claude` as the terminal, so a plugin you
 installed there is already available. Plugins installed at user or local
 scope don't reach cloud sessions, and WSL sessions have no plugins.
@@ -126,16 +126,12 @@ committing until you re-pin (`init --workflow --force`, which also drops
 `contents: write`); the first run of the new action comments every active
 alert once, then only new ones.
 
-Want the analysis automated too? The installed `.github/workflows/radar.yml`
-ends with commented-out steps running
-[claude-code-action](https://github.com/anthropics/claude-code-action):
-it analyzes the updates and the analysis is commented on the digest issue.
-Uncomment them, add an `ANTHROPIC_API_KEY` repo secret, and pin the action
-to a reviewed commit SHA (same supply-chain policy as the rest of the
-workflow). The skill comes from radar at the same pinned commit, not from a
-marketplace. The agent gets no GitHub write access and only the radar
-commands the analysis needs, because changelogs are text from outside your
-repo.
+The weekly check runs no AI agent. Analysis happens when you run `/radar`
+locally, where you read the result before anything is filed. An agent in
+CI would read changelogs, text written by third parties, with your
+workflow's tokens in reach ([why](docs/decisions.md#no-ai-agent-in-the-weekly-workflow)).
+Workflows installed before 0.9.5 end with a commented-out
+claude-code-action step; it never worked, and you can delete it.
 
 ## Data layout (in the consuming repo)
 
