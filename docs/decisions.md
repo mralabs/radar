@@ -150,8 +150,9 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   Decided 2026-12-25, after feedback from a consuming repo: "a tracked tool
   shipped it" is not a reason to build it. A 💡 item without evidence from
   the project's own side is a design input and gets no new task. A committed
-  roadmap item counts as evidence, because a project without users yet has
-  no other kind. "We lack it" does not count, or every idea would pass.
+  roadmap item counts as evidence, because a project without users yet often
+  has no other kind. So does code that already carries the problem, such as a
+  workaround. "We lack it" does not count, or every idea would pass.
   There is no fourth class for design inputs: one line in the item says it.
   A defect that was only read in the code gets a reproduce-first task. The
   `evidence-gates-filing` eval covers both. On the text before this change

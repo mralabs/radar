@@ -105,8 +105,10 @@ Never drop `--no-env-file` under bun: without it bun loads the repo's
    Nothing to update, but `.radar/report.md` exists and its last line
    says filing is still open? An earlier run (usually an unattended one)
    left findings nobody has decided on. Say so, give the verdict lines,
-   and go to step 4 with those items. Any other last line: the report is
-   history, leave it be.
+   and go to step 4 with those items. A 💡 item there without an evidence
+   line: look for the evidence first (step 3). If no item qualifies for an
+   offer, set the last line to `Filing: nothing to file`. Any other last
+   line: the report is history, leave it be.
 2. For each tool WITH an update: `radar.js changelog <id>`. Do the same
    for every tool under "Not checked today, but still waiting for
    analysis": its check failed this time, yet an earlier check recorded a
@@ -142,11 +144,15 @@ Never drop `--no-env-file` under bun: without it bun loads the repo's
    - A defect in this repo that you read in the code but did not run: say
      so, and make its next step "reproduce first, fix only if it reproduces",
      in the report and in the task you offer, however small the fix looks.
+     (A vulnerable dependency version is not this case: its next step is
+     the upgrade.)
    - Every 💡 item carries one evidence line from this project's own side:
-     an issue, user feedback, a measurement, a committed roadmap item.
-     None? Write "no evidence from your own users found" and report it as
-     a design input, without a next step. That a competitor has it, or
-     that this project lacks it, is not evidence.
+     an issue, user feedback, a measurement, a committed roadmap item, or
+     code that already carries the problem (such as a workaround the
+     release makes unnecessary). None? Write "no evidence from your own
+     users found" and report it as a design input, without a next step.
+     That a competitor has it, or that this project lacks it, is not
+     evidence.
    - For 💡 items with evidence: state what the competitor did, how it
      maps to this project's architecture, and a concrete next step.
      Exploring to get there is fine — download a package to read its
@@ -213,15 +219,16 @@ Rules for the file:
   an update you could not cover and why (check error, unreadable changelog).
 - **The last line is the filing status**, exactly one of: `Filing: open`
   (nobody has been asked yet), `Filing: done — <where>`, `Filing:
-  declined`, or `Filing: nothing to file` (also when only design inputs
-  are left). When step 4 gets its answer —
+  declined`, or `Filing: nothing to file` (no item qualifies for an
+  offer, or the user chose report-only). When step 4 gets its answer —
   in this run or a later one — update that line; it is the one edit
   allowed to a report you are not rewriting, and what keeps the next run
   from offering the same items again.
 - **Unattended, nobody can say yes.** Step 4 files nothing and the last
-  line is `Filing: open`. In step 5, `mark-analyzed` only the tools whose
-  analysis is in the written file — a tool marked without a written
-  report is a finding lost.
+  line is `Filing: open`, or `Filing: nothing to file` where that
+  applies. In step 5, `mark-analyzed` only the tools whose analysis is in
+  the written file — a tool marked without a written report is a finding
+  lost.
 - When the run commits, the file goes in with the rest of `.radar/`, and
   the commit or PR text points at it instead of repeating it.
 

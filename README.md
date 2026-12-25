@@ -94,8 +94,8 @@ offers: `/radar` in Claude Code, `$radar` in Codex.
 /radar deep <x>  # research one tool in depth — tracked or not
 ```
 
-Findings are reported, not filed. `/radar init` asks where 🔥/💡 items
-should go (a task board, GitHub issues, a spec file) and remembers it —
+Findings are reported, not filed. `/radar init` asks where findings
+worth a task should go (a task board, GitHub issues, a spec file) and remembers it —
 but nothing gets created until you say so.
 
 Deterministic work (version checks against GitHub/npm/PyPI/NuGet,
@@ -142,7 +142,7 @@ claude-code-action step; it never worked, and you can delete it.
 .radar/
 ├── registry.json   # tracked tools: categories, features, curated notes
 ├── versions.json   # last-known versions + history
-├── config.json     # taskSink — where 🔥/💡 findings get filed (never a token: this file is git-tracked)
+├── config.json     # taskSink — where findings get filed (never a token: this file is git-tracked)
 └── report.md       # optional — the last run's full report, overwritten each time
 ```
 
