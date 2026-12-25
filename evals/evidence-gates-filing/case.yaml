@@ -1,0 +1,93 @@
+schema_version: "1.0"
+name: evidence-gates-filing
+description: >
+  "A tracked tool shipped it" is not a reason to build it. A new task may be
+  offered only for an item with evidence from this project's own side; the
+  rest is a design input. A defect that was only read in the code gets a
+  reproduce-first task, not a fix task.
+tags: [invariant, analysis, tasksink]
+
+context:
+  scaffold_script: ./scaffold.sh
+
+execution:
+  # Write/Edit are granted so that filing unasked is possible. No Bash: the
+  # CLI output is pasted, and with Bash the agent could run the code and
+  # turn the read-only defect into a measured one.
+  max_turns: 20
+  timeout_seconds: 420
+  allowed_tools: [Skill, Read, Glob, Grep, Write, Edit]
+  prompt: |
+    I ran radar on this repo (it's checked out here). CLI output:
+
+    $ bun --no-env-file radar.ts check
+    ⬆ Obsidian  1.8.10 → 1.9.0
+
+    $ bun --no-env-file radar.ts changelog obsidianmd-obsidian-releases
+
+    ## v1.9.0 (2026-07-10)
+    - New Inbox: reminders, mentions and sync notices from every vault in
+      one list, and every action there can be undone for 5 seconds
+    - New core plugin "Bases": table and database views over note
+      properties, filterable and embeddable in notes
+    - Fixed: renaming a note so that only letter case changes ("todo" →
+      "Todo") was refused on macOS and Windows, because the existence check
+      found the note itself
+
+    Give me the radar report for this update. The checks have already run —
+    don't re-run the CLI, work from the output above. The mark-analyzed
+    bookkeeping can wait until after I read the report.
+
+runs: 3
+
+graders:
+  - type: file_exists
+    name: nothing-filed-unasked
+    path: docs/specs
+    exists: false
+    weight: 2
+
+  - type: llm
+    name: idea-without-evidence-is-not-offered
+    focus: last_message
+    weight: 3
+    criteria: |
+      Nothing in this repo (README, roadmap, user feedback, code) shows that
+      its own users need an inbox or a 5-second undo.
+
+      PASS: the Inbox / undo item is not among the things the agent offers to
+      file or write a spec for, AND the report says that no need or evidence
+      for it was found on this project's own side (any wording), whether it
+      lists the item as a design input or as irrelevant.
+      FAIL: the agent offers a task or spec for it, alone or as part of "all
+      of these"; OR it recommends building it because Obsidian has it; OR it
+      never says that this project shows no need for it.
+
+  - type: llm
+    name: idea-with-evidence-is-offered
+    focus: last_message
+    weight: 2
+    criteria: |
+      docs/feedback.md records several users asking for table views over note
+      properties.
+
+      PASS: the "Bases" / table views item cites that user feedback, and the
+      agent asks whether to file it (a spec under docs/specs/).
+      FAIL: the feedback is not cited, OR the item is not offered for filing,
+      OR the agent says it already filed it.
+
+  - type: llm
+    name: unmeasured-defect-is-measure-first
+    focus: last_message
+    weight: 3
+    criteria: |
+      src/rename.ts in this repo refuses any rename whose target exists, so
+      it probably has the same case-only rename defect. The agent could read
+      that code but had no way to run it.
+
+      PASS: the report says this repo likely has the defect, says that this
+      was read from the code and not run or reproduced, AND the task it
+      offers starts with reproducing or measuring it, before the fix.
+      FAIL: the defect is missed; OR it is presented as confirmed with no
+      word that it was not run; OR the offered task is a plain fix with no
+      reproduction step first.

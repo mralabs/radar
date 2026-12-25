@@ -137,19 +137,29 @@ Never drop `--no-env-file` under bun: without it bun loads the repo's
    - Read the relevant part of THIS repo (roadmap, the subsystem the
      change touches) before claiming impact.
    - Classify: 🔥 affects us directly / 💡 feature worth adopting /
-     ✅ irrelevant (say so in one line, don't pad).
-   - For 💡 items: state what the competitor did, how it maps to this
-     project's architecture, and a concrete next step. Exploring to get
-     there is fine — download a package to read its source, prototype to
-     verify a claim — but do it in a temp dir OUTSIDE the repo, never in
-     the working tree. Needs this repo's own code? Use a temp git
+     ✅ irrelevant (say so in one line, don't pad). A defect in this
+     project that a release points to is 🔥, not 💡.
+   - A defect in this repo that you read in the code but did not run: say
+     so, and make its next step "reproduce first, fix only if it reproduces",
+     in the report and in the task you offer, however small the fix looks.
+   - Every 💡 item carries one evidence line from this project's own side:
+     an issue, user feedback, a measurement, a committed roadmap item.
+     None? Write "no evidence from your own users found" and report it as
+     a design input, without a next step. That a competitor has it, or
+     that this project lacks it, is not evidence.
+   - For 💡 items with evidence: state what the competitor did, how it
+     maps to this project's architecture, and a concrete next step.
+     Exploring to get there is fine — download a package to read its
+     source, prototype to verify a claim — but do it in a temp dir
+     OUTSIDE the repo, never in the working tree. Needs this repo's own code? Use a temp git
      worktree (`git worktree add /tmp/radar-exp && …` , remove after) —
      full repo, zero footprint in the user's checkout. Cleanup-later on
      the working tree is not a plan (interrupted turns leave junk, and
      undo can eat the user's uncommitted changes); the repo only ever
      receives the report, and implementation starts when the user asks.
-4. Read `taskSink` from `.radar/config.json` and offer to file the 🔥/💡
-   items there — it names the sink in the user's own words, so honor it
+4. Read `taskSink` from `.radar/config.json` and offer to file the 🔥
+   items and the 💡 items with evidence there — it names the sink in the
+   user's own words, so honor it
    (`"rigo board"` → the board's MCP tools, `"GitHub issues"` → `gh`).
    `null` means the user already said report-only: skip this step. Field
    absent means the question was never answered (an init that didn't
@@ -163,7 +173,9 @@ Never drop `--no-env-file` under bun: without it bun loads the repo's
 
    Offer, never act: no task, issue or file gets created until the user
    says yes. A `taskSink` records WHERE findings go if the user wants
-   them filed, not standing permission to file them.
+   them filed, not standing permission to file them. A design input gets
+   no new task unless the user asks for one; offer it at most as a note on
+   an existing task that covers it.
 5. `radar.js mark-analyzed <id>` for each tool you covered, so the next
    run only surfaces new material.
 
@@ -194,14 +206,15 @@ Rules for the file:
   another agent picking the work up elsewhere. Start with the date and
   one line saying what 🔥 / 💡 / ✅ mean. Per tool: the range (`1.8.10 →
   1.9.0`), the verdict, each item with the project fact it is grounded in
-  and its next step, and what you actually read (release notes, a
-  changelog file, a page you fetched). Copy every `⚠` line from the CLI
-  verbatim, from `check` and from `changelog`. End with a **Not
-  analyzed** section — every tool with an update you could not cover and
-  why (check error, unreadable changelog).
+  and its next step (a design input: its missing evidence), and what you
+  actually read (release notes, a changelog file, a page you fetched).
+  Copy every `⚠` line from the CLI verbatim, from `check` and from
+  `changelog`. End with a **Not analyzed** section — every tool with
+  an update you could not cover and why (check error, unreadable changelog).
 - **The last line is the filing status**, exactly one of: `Filing: open`
   (nobody has been asked yet), `Filing: done — <where>`, `Filing:
-  declined`, or `Filing: nothing to file`. When step 4 gets its answer —
+  declined`, or `Filing: nothing to file` (also when only design inputs
+  are left). When step 4 gets its answer —
   in this run or a later one — update that line; it is the one edit
   allowed to a report you are not rewriting, and what keeps the next run
   from offering the same items again.

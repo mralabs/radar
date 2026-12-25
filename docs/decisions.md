@@ -145,6 +145,20 @@ every session. The text below is moved verbatim from `AGENTS.md`.
   findings would exist nowhere. The file is the agent's work, so the rules
   live in SKILL.md and are covered by the `report-file` eval, not a unit test.
 
+## Evidence before a task
+
+  Decided 2026-12-25, after feedback from a consuming repo: "a tracked tool
+  shipped it" is not a reason to build it. A 💡 item without evidence from
+  the project's own side is a design input and gets no new task. A committed
+  roadmap item counts as evidence, because a project without users yet has
+  no other kind. "We lack it" does not count, or every idea would pass.
+  There is no fourth class for design inputs: one line in the item says it.
+  A defect that was only read in the code gets a reproduce-first task. The
+  `evidence-gates-filing` eval covers both. On the text before this change
+  its evidence graders already passed 3 of 3 runs, while the reproduce-first
+  grader failed 3 of 3 (a plain fix was offered each time): the first rule
+  pins behaviour, the second changes it.
+
 ## No `.env` loading
 
   Until 0.9.6 the CLI read `<cwd>/.env` of the consuming repo at startup
